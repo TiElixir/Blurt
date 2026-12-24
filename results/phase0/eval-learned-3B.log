@@ -1,0 +1,18 @@
+VRAM free 10.78 of 11.94 GiB, limit 10.28
+Loading weights:   0%|          | 0/434 [00:00<?, ?it/s]Loading weights:   3%|2         | 12/434 [00:00<00:03, 113.14it/s]Loading weights:   6%|5         | 24/434 [00:00<00:06, 62.87it/s] Loading weights:   7%|7         | 32/434 [00:00<00:07, 53.45it/s]Loading weights:  12%|#1        | 52/434 [00:00<00:04, 88.37it/s]Loading weights:  15%|#4        | 63/434 [00:00<00:04, 83.14it/s]Loading weights:  17%|#6        | 73/434 [00:01<00:05, 67.99it/s]Loading weights:  20%|##        | 87/434 [00:01<00:04, 73.86it/s]Loading weights:  22%|##2       | 96/434 [00:01<00:04, 68.18it/s]Loading weights:  24%|##3       | 104/434 [00:01<00:05, 64.69it/s]Loading weights: 100%|##########| 434/434 [00:01<00:00, 278.79it/s]
+model ready in 9s, 5.85 GiB
+fixed-2            acc 25.60%  unfinished 19  225s  peak 6.68 GiB  spill 6 MiB
+fixed-4            acc 82.00%  unfinished 2  171s  peak 6.69 GiB  spill 6 MiB
+fixed-8            acc 86.40%  unfinished 2  176s  peak 6.68 GiB  spill 6 MiB
+2-n10-rebuild      acc 87.20%  unfinished 3  177s  peak 6.72 GiB  spill 6 MiB
+2-n10-keep         acc 68.40%  unfinished 10  183s  peak 6.72 GiB  spill 6 MiB
+2-n50-rebuild      acc 77.20%  unfinished 4  170s  peak 6.93 GiB  spill 6 MiB
+2-n50-keep         acc 59.80%  unfinished 11  180s  peak 6.92 GiB  spill 6 MiB
+2-n100-rebuild     acc 59.60%  unfinished 3  155s  peak 7.20 GiB  spill 6 MiB
+2-n100-keep        acc 48.20%  unfinished 15  198s  peak 7.19 GiB  spill 6 MiB
+4-n10-rebuild      acc 87.20%  unfinished 1  179s  peak 6.72 GiB  spill 6 MiB
+4-n10-keep         acc 84.40%  unfinished 3  203s  peak 6.72 GiB  spill 6 MiB
+4-n50-rebuild      acc 84.80%  unfinished 1  182s  peak 6.93 GiB  spill 6 MiB
+4-n50-keep         acc 84.60%  unfinished 1  183s  peak 6.92 GiB  spill 6 MiB
+4-n100-rebuild     acc 84.80%  unfinished 2  166s  peak 7.20 GiB  spill 6 MiB
+4-n100-keep        acc 84.40%  unfinished 1  158s  peak 7.19 GiB  spill 6 MiB
