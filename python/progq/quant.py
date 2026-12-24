@@ -91,9 +91,9 @@ def stages_used(bits, embed):
 
 
 @torch.no_grad()
-def quantize(w, group=64, embed=False, base=None, look_ahead=16.0, chunk=1 << 25):
-    """base: optional (codes uint8 [rows, cols], scales bf16 [rows, cols/group]) for stage 0,
-    e.g. from a better 2-bit quantiser."""
+def quantize(w, group=64, embed=False, preset=(), look_ahead=16.0, chunk=1 << 25):
+    """preset: optional (codes uint8 [rows, cols], scales bf16 [rows, cols/group]) for the
+    first stages, from a better quantiser. The remaining stages are computed here."""
     rows, cols = w.shape
     if cols % group:
         raise ValueError(f"row length {cols} is not a multiple of group {group}")
@@ -108,9 +108,9 @@ def quantize(w, group=64, embed=False, base=None, look_ahead=16.0, chunk=1 << 25
         packed = torch.zeros_like(x, dtype=torch.uint8)
         shift = 0
         for i, lv in enumerate(levels):
-            if i == 0 and base is not None:
-                c = base[0][r:e].to(dev).reshape(-1, group)
-                s = base[1][r:e].to(dev).reshape(-1)
+            if i < len(preset):
+                c = preset[i][0][r:e].to(dev).reshape(-1, group)
+                s = preset[i][1][r:e].to(dev).reshape(-1)
                 recon = (c.float() - (lv - 1) / 2) * s.float()[:, None]
             else:
                 c, s, recon = quantize_stage(x, lv, look_ahead=look_ahead if i == 0 and not embed else 0.0)
