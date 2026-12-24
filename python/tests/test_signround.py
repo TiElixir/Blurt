@@ -77,14 +77,14 @@ def test_weight_function_matches_plain_autograd(device, monkeypatch):
         assert torch.equal(m(x), F.linear(x, rebuild(m.done).to(device, torch.bfloat16)))
 
 
-def tiny_block():
+def tiny_block(seed=0):
     from transformers import Qwen2Config
     from transformers.models.qwen2.modeling_qwen2 import Qwen2DecoderLayer, Qwen2RotaryEmbedding
     cfg = Qwen2Config(vocab_size=200, hidden_size=256, intermediate_size=1024, num_hidden_layers=1,
                       num_attention_heads=4, num_key_value_heads=2)
     cfg._attn_implementation = "sdpa"
     with torch.random.fork_rng():
-        torch.manual_seed(0)
+        torch.manual_seed(seed)
         layer = Qwen2DecoderLayer(cfg, 0).to(torch.bfloat16).cuda().eval()
         embed = torch.randn(cfg.vocab_size, cfg.hidden_size) * 0.5
         noisy = embed + torch.randn_like(embed) * 0.02
@@ -135,3 +135,43 @@ def test_learn_lowers_loss_and_is_deterministic():
         trained.get_submodule(n).weight.data = base
     loss = [block_loss(net, rotary, noisy, embed, ids, original) for net in (plain, trained)]
     assert loss[1] < loss[0]
+
+
+def assert_same(got, want):
+    assert list(got) == list(want)
+    for name, stages in want.items():
+        for (codes, scales), (codes2, scales2) in zip(stages, got[name], strict=True):
+            assert torch.equal(codes, codes2) and torch.equal(scales, scales2), name
+
+
+@cuda
+def test_learn_resumes_from_checkpoint_bit_identically(tmp_path):
+    originals, rotaries, embeds, noisies, all_ids = zip(*(tiny_block(seed) for seed in range(3)))
+    rotary, embed, noisy, ids = rotaries[0], embeds[0], noisies[0], all_ids[0]
+
+    def run(checkpoint, stop=3, ids=ids, iters=(12, 8), log=lambda s: None):
+        def blocks():
+            for i, layer in enumerate(originals):
+                if i == stop:
+                    raise KeyboardInterrupt
+                yield f"p{i}.", copy.deepcopy(layer)
+        return signround.learn(blocks(), rotary, embed, noisy, ids, GROUP, iters=iters, batch=4, log=log,
+                               checkpoint=checkpoint)
+
+    want = run(None)
+    for stop in (1, 2):
+        folder = tmp_path / f"stop{stop}"
+        with pytest.raises(KeyboardInterrupt):
+            run(folder, stop)
+        assert sorted(p.name for p in folder.iterdir()) == [f"block-{i}.safetensors" for i in range(stop)]
+        (folder / f"block-{stop}.safetensors.tmp").write_bytes(b"killed while writing")
+        log = []
+        assert_same(run(folder, log=log.append), want)
+        assert ["resumed" in line for line in log] == [i < stop for i in range(3)]
+        assert sorted(p.name for p in folder.iterdir()) == [f"block-{i}.safetensors" for i in range(3)]
+    assert_same(run(folder), want)              # every block read back
+
+    with pytest.raises(ValueError, match=r"different settings \(iters\)"):
+        run(folder, iters=(12, 9))
+    with pytest.raises(ValueError, match=r"different settings \(ids\)"):
+        run(folder, ids=ids.flip(0))

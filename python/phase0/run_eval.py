@@ -26,6 +26,7 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--models-path", default="D:/Research Paper/models")
     ap.add_argument("--tag", default="plain", help="which cached quantisation to use")
+    ap.add_argument("--out-tag", help="results folder tag, if not the same as --tag")
     ap.add_argument("--group", type=int, default=64)
     ap.add_argument("--questions", type=int, default=1319)
     ap.add_argument("--batch", type=int, default=48)
@@ -45,7 +46,7 @@ def main():
     print(f"VRAM free {free / 2**30:.2f} of {total / 2**30:.2f} GiB, limit {limit / 2**30:.2f}", flush=True)
 
     path = pathlib.Path(a.models_path) / a.model
-    out_dir = ROOT / "results/phase0/runs" / f"{a.model}-{a.tag}"
+    out_dir = ROOT / "results/phase0/runs" / f"{a.model}-{a.out_tag or a.tag}"
     out_dir.mkdir(parents=True, exist_ok=True)
     tok = AutoTokenizer.from_pretrained(path)
     data = gsm8k.load(ROOT / "data/gsm8k_test.jsonl", a.questions)

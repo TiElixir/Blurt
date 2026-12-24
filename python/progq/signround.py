@@ -6,9 +6,14 @@ The 2-bit base is trained first; the 2-bit residual is then trained on top of th
 so the 4-bit prefix is tuned as well. Biases and norms are untouched because every stage
 shares the originals. The result is stored in the same format as the plain quantiser.
 """
+import hashlib
+import os
+import pathlib
 import time
 import torch
 import torch.nn.functional as F
+from safetensors import safe_open
+from safetensors.torch import save_file
 from .quant import _scale_search
 
 
@@ -111,6 +116,11 @@ class _Learned(torch.nn.Module):
         self.best = self.v = self.f = self.s0 = None
         self.mode = "fixed"
 
+    def load(self, codes, scales):
+        """Takes a finished stage back from its stored form, in place of training it."""
+        self.best = codes.to(self.w.device).reshape(-1, self.group), scales.to(self.w.device).reshape(-1, 1)
+        self.finish()
+
     def forward(self, x):
         if self.mode == "original":
             w = self.w.to(torch.bfloat16)
@@ -131,10 +141,39 @@ def _rel_loss(y, ref):
     return (((y - ref) ** 2).sum(-1) / (ref ** 2).sum(-1).clamp_min(1e-6)).mean()
 
 
-def learn(blocks, rotary, embed_fp, embed_q, ids, group=64, iters=(400, 200), batch=8, look_ahead=16.0, log=print):
+def _save_block(path, learned, settings):
+    """Written under another name first, so a kill cannot leave a half-written block that looks finished."""
+    stored = {f"{name}.{stage}.{kind}": t for name, m in learned.items() for stage, pair in enumerate(m.done)
+              for kind, t in zip(("codes", "scales"), pair)}
+    tmp = path.with_name(path.name + ".tmp")
+    save_file(stored, tmp, metadata=settings)
+    os.replace(tmp, path)
+
+
+def _load_block(path, settings):
+    with safe_open(path, framework="pt") as f:
+        old = f.metadata() or {}
+        if old != settings:
+            differ = ", ".join(k for k in settings if old.get(k) != settings[k])
+            raise ValueError(f"{path} was made with different settings ({differ}); "
+                             "rerun with the old ones or move the checkpoint directory away")
+        return {k: f.get_tensor(k) for k in f.keys()}
+
+
+def learn(blocks, rotary, embed_fp, embed_q, ids, group=64, iters=(400, 200), batch=8, look_ahead=16.0, log=print,
+          checkpoint=None):
     """blocks yields (prefix, decoder layer on the GPU in bf16). Returns
-    {weight name: [(codes, scales) for the base, (codes, scales) for the first residual]}."""
+    {weight name: [(codes, scales) for the base, (codes, scales) for the first residual]}.
+
+    With checkpoint, a directory, each block is saved there as it finishes, and a block already
+    saved is read back instead of trained, so a killed run carries on to the same result."""
     n, length = ids.shape
+    if checkpoint is not None:
+        checkpoint = pathlib.Path(checkpoint)
+        checkpoint.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256(ids.cpu().numpy().tobytes()).hexdigest()
+        settings = {"group": str(group), "iters": str(list(iters)), "batch": str(batch),
+                    "look_ahead": str(float(look_ahead)), "ids": f"{list(ids.shape)} {digest}"}
     pos = torch.arange(length, device="cuda")[None]
     pe = tuple(t.to(torch.bfloat16) for t in rotary(torch.zeros(1, 1, dtype=torch.bfloat16, device="cuda"), pos))
 
@@ -150,7 +189,7 @@ def learn(blocks, rotary, embed_fp, embed_q, ids, group=64, iters=(400, 200), ba
     start = F.embedding(ids, embed_q).to(torch.bfloat16)
     streams = [start, start.clone()]                       # inputs as seen at 2-bit and at 4-bit
     out, gen = {}, torch.Generator().manual_seed(0)
-    for prefix, layer in blocks:
+    for index, (prefix, layer) in enumerate(blocks):
         t0 = time.time()
         learned = {}
         for name, m in list(layer.named_modules()):
@@ -160,8 +199,17 @@ def learn(blocks, rotary, embed_fp, embed_q, ids, group=64, iters=(400, 200), ba
                 setattr(parent, name.rpartition(".")[2], learned[name])
         layer.requires_grad_(False)
         fp_next = run_all(layer, fp)
+        path = None if checkpoint is None else checkpoint / f"block-{index}.safetensors"
+        stored = _load_block(path, settings) if path is not None and path.exists() else None
         note = []
         for stage, steps in enumerate(iters):
+            if stored is not None:
+                for name, m in learned.items():
+                    m.load(stored[f"{name}.{stage}.codes"], stored[f"{name}.{stage}.scales"])
+                for _ in range(steps + 1):
+                    torch.randperm(n, generator=gen)           # the draws training would have made
+                streams[stage] = run_all(layer, streams[stage])
+                continue
             for m in learned.values():
                 m.start(look_ahead if stage == 0 else 0.0)
             vs, fs = [m.v for m in learned.values()], [m.f for m in learned.values()]
@@ -195,7 +243,12 @@ def learn(blocks, rotary, embed_fp, embed_q, ids, group=64, iters=(400, 200), ba
         fp = fp_next
         for k, m in learned.items():
             out[f"{prefix}{k}.weight"] = m.done
-        log(f"{prefix} {'; '.join(note)}; {time.time() - t0:.0f}s, peak {torch.cuda.max_memory_allocated() / 2**30:.1f} GiB")
+        if stored is not None:
+            log(f"{prefix} resumed from {path}")
+        else:
+            if path is not None:
+                _save_block(path, learned, settings)
+            log(f"{prefix} {'; '.join(note)}; {time.time() - t0:.0f}s, peak {torch.cuda.max_memory_allocated() / 2**30:.1f} GiB")
         del layer, learned
         torch.cuda.empty_cache()
     return out

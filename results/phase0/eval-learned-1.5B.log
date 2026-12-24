@@ -9,3 +9,13 @@ fixed-2            acc 8.40%  unfinished 53  72s  peak 4.79 GiB  spill 6 MiB
 2-n10-keep         acc 39.80%  unfinished 50  69s  peak 4.88 GiB  spill 6 MiB
 2-n50-rebuild      acc 65.40%  unfinished 3  66s  peak 5.30 GiB  spill 6 MiB
 2-n50-keep         acc 30.60%  unfinished 88  70s  peak 5.29 GiB  spill 6 MiB
+VRAM free 10.78 of 11.94 GiB, limit 10.28
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights:   3%|2         | 9/338 [00:00<00:04, 73.67it/s]Loading weights:   6%|5         | 20/338 [00:00<00:03, 85.00it/s]Loading weights:   9%|9         | 32/338 [00:00<00:03, 92.69it/s]Loading weights:  12%|#2        | 42/338 [00:00<00:03, 91.79it/s]Loading weights:  15%|#5        | 52/338 [00:00<00:03, 89.63it/s]Loading weights:  18%|#8        | 61/338 [00:00<00:03, 86.43it/s]Loading weights:  21%|##        | 70/338 [00:00<00:03, 83.50it/s]Loading weights:  26%|##6       | 89/338 [00:00<00:02, 105.07it/s]Loading weights:  31%|###1      | 105/338 [00:01<00:01, 117.57it/s]Loading weights:  35%|###4      | 117/338 [00:01<00:02, 107.81it/s]Loading weights:  38%|###8      | 129/338 [00:01<00:01, 106.04it/s]Loading weights: 100%|##########| 338/338 [00:01<00:00, 258.38it/s]
+model ready in 8s, 2.88 GiB
+2-n100-rebuild     acc 36.20%  unfinished 10  63s  peak 5.82 GiB  spill 6 MiB
+2-n100-keep        acc 18.00%  unfinished 102  72s  peak 5.81 GiB  spill 6 MiB
+VRAM free 10.78 of 11.94 GiB, limit 10.28
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights:   4%|3         | 12/338 [00:00<00:02, 116.25it/s]Loading weights:   7%|7         | 24/338 [00:00<00:02, 115.92it/s]Loading weights:  11%|#         | 36/338 [00:00<00:02, 112.92it/s]Loading weights:  14%|#4        | 48/338 [00:00<00:03, 91.19it/s] Loading weights:  19%|#8        | 63/338 [00:00<00:02, 102.64it/s]Loading weights:  24%|##3       | 80/338 [00:00<00:02, 111.52it/s]Loading weights: 100%|##########| 338/338 [00:00<00:00, 410.52it/s]
+model ready in 6s, 2.88 GiB
+4-n50-rebuild      acc 75.60%  unfinished 4  73s  peak 5.30 GiB  spill 6 MiB
+4-n50-keep         acc 72.60%  unfinished 4  71s  peak 5.29 GiB  spill 6 MiB
