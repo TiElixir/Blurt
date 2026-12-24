@@ -1,0 +1,11 @@
+VRAM free 10.78 of 11.94 GiB, limit 10.28
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights:   4%|3         | 12/338 [00:00<00:02, 118.94it/s]Loading weights:   8%|8         | 28/338 [00:00<00:02, 135.86it/s]Loading weights:  13%|#3        | 44/338 [00:00<00:02, 144.54it/s]Loading weights:  17%|#7        | 59/338 [00:00<00:02, 112.89it/s]Loading weights:  21%|##1       | 72/338 [00:00<00:02, 105.71it/s]Loading weights:  25%|##4       | 84/338 [00:00<00:02, 91.58it/s] Loading weights: 100%|##########| 338/338 [00:00<00:00, 418.29it/s]
+model ready in 6s, 2.88 GiB
+fixed-16           acc 76.20%  unfinished 5  63s  peak 4.79 GiB  spill 6 MiB
+fixed-8            acc 76.20%  unfinished 3  65s  peak 4.79 GiB  spill 6 MiB
+fixed-4            acc 68.40%  unfinished 7  72s  peak 4.79 GiB  spill 6 MiB
+fixed-2            acc 8.40%  unfinished 53  72s  peak 4.79 GiB  spill 6 MiB
+2-n10-rebuild      acc 75.60%  unfinished 4  64s  peak 4.89 GiB  spill 6 MiB
+2-n10-keep         acc 39.80%  unfinished 50  69s  peak 4.88 GiB  spill 6 MiB
+2-n50-rebuild      acc 65.40%  unfinished 3  66s  peak 5.30 GiB  spill 6 MiB
+2-n50-keep         acc 30.60%  unfinished 88  70s  peak 5.29 GiB  spill 6 MiB

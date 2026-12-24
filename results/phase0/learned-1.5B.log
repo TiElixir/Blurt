@@ -1,0 +1,30 @@
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights:   2%|2         | 8/338 [00:00<00:04, 71.24it/s]Loading weights:   5%|4         | 16/338 [00:00<00:05, 63.97it/s]Loading weights:   9%|8         | 29/338 [00:00<00:03, 83.66it/s]Loading weights:  14%|#4        | 48/338 [00:00<00:02, 116.17it/s]Loading weights:  20%|##        | 69/338 [00:00<00:01, 144.53it/s]Loading weights: 100%|##########| 338/338 [00:00<00:00, 517.00it/s]
+model.layers.0. 2-bit loss 0.5493 -> 0.0894; 4-bit loss 0.0347 -> 0.0088; 23s, peak 3.8 GiB
+model.layers.1. 2-bit loss 0.4592 -> 0.0593; 4-bit loss 0.0178 -> 0.0069; 23s, peak 3.8 GiB
+model.layers.2. 2-bit loss 0.2666 -> 0.0563; 4-bit loss 0.0171 -> 0.0068; 23s, peak 3.8 GiB
+model.layers.3. 2-bit loss 0.2677 -> 0.0579; 4-bit loss 0.0172 -> 0.0065; 23s, peak 3.8 GiB
+model.layers.4. 2-bit loss 0.2280 -> 0.0588; 4-bit loss 0.0161 -> 0.0067; 23s, peak 3.8 GiB
+model.layers.5. 2-bit loss 0.2010 -> 0.0533; 4-bit loss 0.0140 -> 0.0063; 23s, peak 3.8 GiB
+model.layers.6. 2-bit loss 0.1381 -> 0.0459; 4-bit loss 0.0118 -> 0.0057; 23s, peak 3.8 GiB
+model.layers.7. 2-bit loss 0.1387 -> 0.0429; 4-bit loss 0.0113 -> 0.0056; 23s, peak 3.8 GiB
+model.layers.8. 2-bit loss 0.1144 -> 0.0424; 4-bit loss 0.0102 -> 0.0054; 23s, peak 3.8 GiB
+model.layers.9. 2-bit loss 0.1218 -> 0.0440; 4-bit loss 0.0103 -> 0.0058; 23s, peak 3.8 GiB
+model.layers.10. 2-bit loss 0.1094 -> 0.0441; 4-bit loss 0.0103 -> 0.0057; 23s, peak 3.8 GiB
+model.layers.11. 2-bit loss 0.1163 -> 0.0404; 4-bit loss 0.0097 -> 0.0052; 23s, peak 3.8 GiB
+model.layers.12. 2-bit loss 0.0939 -> 0.0376; 4-bit loss 0.0091 -> 0.0050; 23s, peak 3.8 GiB
+model.layers.13. 2-bit loss 0.0932 -> 0.0373; 4-bit loss 0.0078 -> 0.0049; 23s, peak 3.8 GiB
+model.layers.14. 2-bit loss 0.0903 -> 0.0388; 4-bit loss 0.0079 -> 0.0051; 23s, peak 3.8 GiB
+model.layers.15. 2-bit loss 0.0930 -> 0.0379; 4-bit loss 0.0080 -> 0.0049; 23s, peak 3.8 GiB
+model.layers.16. 2-bit loss 0.0841 -> 0.0369; 4-bit loss 0.0080 -> 0.0049; 24s, peak 3.8 GiB
+model.layers.17. 2-bit loss 0.0952 -> 0.0379; 4-bit loss 0.0087 -> 0.0050; 24s, peak 3.8 GiB
+model.layers.18. 2-bit loss 0.0934 -> 0.0374; 4-bit loss 0.0088 -> 0.0050; 24s, peak 3.8 GiB
+model.layers.19. 2-bit loss 0.1449 -> 0.0434; 4-bit loss 0.0112 -> 0.0058; 24s, peak 3.8 GiB
+model.layers.20. 2-bit loss 0.1095 -> 0.0435; 4-bit loss 0.0109 -> 0.0058; 24s, peak 3.8 GiB
+model.layers.21. 2-bit loss 0.0991 -> 0.0390; 4-bit loss 0.0097 -> 0.0051; 24s, peak 3.8 GiB
+model.layers.22. 2-bit loss 0.0887 -> 0.0346; 4-bit loss 0.0083 -> 0.0048; 24s, peak 3.8 GiB
+model.layers.23. 2-bit loss 0.0881 -> 0.0330; 4-bit loss 0.0070 -> 0.0043; 24s, peak 3.8 GiB
+model.layers.24. 2-bit loss 0.0700 -> 0.0295; 4-bit loss 0.0070 -> 0.0040; 24s, peak 3.8 GiB
+model.layers.25. 2-bit loss 0.0768 -> 0.0283; 4-bit loss 0.0067 -> 0.0038; 24s, peak 3.8 GiB
+model.layers.26. 2-bit loss 0.4335 -> 0.0323; 4-bit loss 0.0152 -> 0.0044; 24s, peak 3.8 GiB
+model.layers.27. 2-bit loss 0.3228 -> 0.0541; 4-bit loss 0.0268 -> 0.0070; 24s, peak 3.8 GiB
+saved D:\Coding\dumbInfer\data\quant\Qwen2.5-1.5B-Instruct-learned.safetensors
