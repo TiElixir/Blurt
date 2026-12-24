@@ -33,7 +33,15 @@ def fmt(t):
 
 
 def table(folder, ref):
+    """ref is a config in the same folder, or "other-folder/config" (cut to the same questions)."""
     runs = load(folder)
+    if "/" in ref:
+        other, ref = ref.split("/")
+        full = load(other)[ref]
+        n = len(next(iter(runs.values()))["correct"])
+        ok = full["correct"][:n]
+        cut = {**full, "correct": ok, "accuracy": sum(ok) / n, "unfinished": "-"}
+        runs = {ref: cut, **runs}
     r = runs[ref]["correct"]
     out = [f"| Config | Accuracy | Difference from {ref} (points, 95% interval) | Fixed / broken | Unfinished |",
            "|---|---|---|---|---|"]

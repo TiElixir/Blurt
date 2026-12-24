@@ -12,49 +12,116 @@ import torch.nn.functional as F
 from .quant import _scale_search
 
 
+_CHUNK = 1 << 22        # weights handled at once, which bounds the float32 temporaries
+
+
+class _Rounded(torch.autograd.Function):
+    """The bf16 weight fixed + (clamp(floor(target / s + v), -2, 1) + 0.5) * s with s = s0 * f,
+    a straight-through floor, and the gradients autograd gives that formula. Its clamp passes
+    nothing on its bounds, so v learns only where floor(target / s + v) is -1 or 0. Letting the
+    end codes learn too was tried on the first three 3B blocks and made no clear difference.
+    Only v and f are saved; the codes are computed again in backward."""
+    @staticmethod
+    def forward(ctx, v, f, m):
+        ctx.m = m
+        ctx.save_for_backward(v, f)
+        out = torch.empty(m.w.shape, dtype=torch.bfloat16, device=v.device)
+        flat = out.view(-1, m.group)
+        for part in m.parts():
+            s = m.s0[part] * f[part]
+            q = torch.floor(m.target(part) / s + v[part]).clamp_(-2, 1).add_(0.5)
+            flat[part] = q.mul_(s).add_(m.fixed_part(part))
+        return out
+
+    @staticmethod
+    def backward(ctx, grad):
+        m, (v, f) = ctx.m, ctx.saved_tensors
+        grad = grad.reshape(-1, m.group)
+        gv, gf = torch.empty_like(v), torch.empty_like(f)
+        for part in m.parts():
+            s0, target, g = m.s0[part], m.target(part), grad[part].float()
+            s = s0 * f[part]
+            step = torch.floor(target / s + v[part])
+            gz = (g * s).masked_fill_((step <= -2) | (step >= 1), 0)       # as clamp: nothing on a bound
+            gv[part] = gz
+            gs = (-gz * (target / s / s)).sum(1, keepdim=True)             # through target / s
+            gs += (g * step.clamp_(-2, 1).add_(0.5)).sum(1, keepdim=True)  # through codes * s
+            gf[part] = gs * s0
+        return gv, gf, None
+
+
 class _Learned(torch.nn.Module):
-    """Stands in for one nn.Linear while its block is being trained."""
+    """Stands in for one nn.Linear while its block is being trained.
+
+    The 7B MLP weights are large, so nothing that can be derived is kept: the frozen stages are
+    held as codes and scales, the target is the original minus those, and the best snapshot
+    is the codes it would be stored as."""
     def __init__(self, weight, bias, group):
         super().__init__()
-        self.w, self.bias, self.group = weight.float(), bias, group
-        self.fixed, self.done, self.mode = torch.zeros_like(self.w), [], "original"
+        self.w, self.bias, self.group = weight, bias, group     # not copied, kept in its own dtype
+        self.stages, self.done, self.mode = [], [], "original"
 
-    def start(self, look_ahead):
-        target = (self.w - self.fixed).reshape(-1, self.group)
-        self.target = target
-        self.s0 = _scale_search(target, 4, 32, look_ahead)
-        self.v = torch.zeros_like(target, requires_grad=True)
-        self.f = torch.ones_like(self.s0, requires_grad=True)
-        self.mode = "train"
+    def parts(self):
+        """Slices of groups, each about _CHUNK weights."""
+        step = max(1, _CHUNK // self.group)
+        return [slice(a, a + step) for a in range(0, self.w.numel() // self.group, step)]
 
-    def _codes(self, s):
-        z = self.target / s + self.v
-        z = z + (torch.floor(z) - z).detach()       # straight-through floor
-        return z.clamp(-2, 1) + 0.5
+    def fixed_part(self, part):
+        """float32 sum of the finished stages, for some groups."""
+        out = 0.0
+        for codes, s in self.stages:
+            out = out + (codes[part].float() - 1.5) * s[part].float()
+        return out
 
-    def snapshot(self):
-        return self.v.detach().clone(), self.f.detach().clone()
+    def target(self, part):
+        return self.w.reshape(-1, self.group)[part].float() - self.fixed_part(part)
+
+    @property
+    def fixed(self):
+        out = torch.zeros(self.w.shape, dtype=torch.float32, device=self.w.device)
+        flat = out.view(-1, self.group)
+        for part in self.parts():
+            flat[part] += self.fixed_part(part)
+        return out
 
     @torch.no_grad()
-    def finish(self, best):
-        self.v, self.f = best
+    def start(self, look_ahead):
+        groups, dev = self.w.numel() // self.group, self.w.device
+        self.s0 = torch.empty(groups, 1, device=dev)
+        for part in self.parts():
+            self.s0[part] = _scale_search(self.target(part), 4, 32, look_ahead)
+        self.v = torch.zeros(groups, self.group, device=dev, requires_grad=True)
+        self.f = torch.ones_like(self.s0, requires_grad=True)
+        self.best, self.mode = None, "train"
+
+    @torch.no_grad()
+    def snapshot(self):
+        """Keeps the current state as the codes and bf16 scales it would be stored as."""
         s = (self.s0 * self.f).to(torch.bfloat16)
-        q = self._codes(s.float())
-        self.fixed = self.fixed + (q * s.float()).reshape(self.w.shape)
-        self.done.append(((q + 1.5).to(torch.uint8).reshape(self.w.shape).cpu(),
-                          s.reshape(self.w.shape[0], -1).cpu()))
-        self.target = self.v = self.f = self.s0 = None
+        codes = torch.empty_like(self.v, dtype=torch.uint8) if self.best is None else self.best[0]
+        for part in self.parts():
+            step = torch.floor(self.target(part) / s[part].float() + self.v[part])
+            codes[part] = step.clamp_(-2, 1).add_(2).to(torch.uint8)
+        self.best = codes, s
+
+    def finish(self):
+        codes, s = self.best
+        self.stages.append(self.best)
+        self.done.append((codes.reshape(self.w.shape).cpu(), s.reshape(self.w.shape[0], -1).cpu()))
+        self.best = self.v = self.f = self.s0 = None
         self.mode = "fixed"
 
     def forward(self, x):
         if self.mode == "original":
-            w = self.w
+            w = self.w.to(torch.bfloat16)
         elif self.mode == "fixed":
-            w = self.fixed
+            w = torch.empty(self.w.shape, dtype=torch.bfloat16, device=self.w.device)
+            flat = w.view(-1, self.group)
+            for part in self.parts():
+                flat[part] = self.fixed_part(part)
         else:
-            s = self.s0 * self.f
-            w = self.fixed + (self._codes(s) * s).reshape(self.w.shape)
-        return F.linear(x, w.to(torch.bfloat16), self.bias)
+            w = _Rounded.apply(self.v, self.f, self)
+        return F.linear(x, w, self.bias)
 
 
 def _rel_loss(y, ref):
@@ -98,16 +165,18 @@ def learn(blocks, rotary, embed_fp, embed_q, ids, group=64, iters=(400, 200), ba
             for m in learned.values():
                 m.start(look_ahead if stage == 0 else 0.0)
             vs, fs = [m.v for m in learned.values()], [m.f for m in learned.values()]
-            best, best_loss, first = None, float("inf"), None
+            best_loss, first = float("inf"), None
             recent = None
             for it in range(steps + 1):
                 pick = torch.randperm(n, generator=gen)[:batch]
                 loss = _rel_loss(run(layer, streams[stage][pick].cuda()), fp_next[pick].cuda())
-                value = float(loss)
+                value = float(loss.detach())
                 recent = value if recent is None else 0.9 * recent + 0.1 * value
                 first = value if first is None else first
                 if it >= steps // 2 and recent < best_loss:
-                    best, best_loss = {k: m.snapshot() for k, m in learned.items()}, recent
+                    for m in learned.values():
+                        m.snapshot()
+                    best_loss = recent
                 if it == steps:
                     break
                 grads = torch.autograd.grad(loss, vs + fs)
@@ -117,11 +186,12 @@ def learn(blocks, rotary, embed_fp, embed_q, ids, group=64, iters=(400, 200), ba
                         p.sub_(g.sign_(), alpha=lr).clamp_(-0.5, 0.5)
                     for p, g in zip(fs, grads[len(vs):]):
                         p.sub_(g.sign_(), alpha=lr * 0.5).clamp_(0.5, 1.5)
-            for k, m in learned.items():
-                m.finish(best[k])
+                del grads, g                                   # or they stay through the next backward
+            del vs, fs, p, loss
+            for m in learned.values():
+                m.finish()
             streams[stage] = run_all(layer, streams[stage])
             note.append(f"{2 * (stage + 1)}-bit loss {first:.4f} -> {best_loss:.4f}")
-            del best, vs, fs, grads, loss
         fp = fp_next
         for k, m in learned.items():
             out[f"{prefix}{k}.weight"] = m.done

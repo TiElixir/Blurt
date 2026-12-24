@@ -1,0 +1,14 @@
+model.layers.0. 2-bit loss 0.2366 -> 0.0415; 4-bit loss 0.0203 -> 0.0055; 41s, peak 3.2 GiB
+model.layers.1. 2-bit loss 12.8540 -> 0.0952; 4-bit loss 0.2153 -> 0.0074; 41s, peak 3.2 GiB
+model.layers.2. 2-bit loss 0.8637 -> 0.0517; 4-bit loss 0.0129 -> 0.0062; 41s, peak 3.2 GiB
+model.layers.3. 2-bit loss 0.7837 -> 0.0505; 4-bit loss 0.0200 -> 0.0058; 41s, peak 3.2 GiB
+model.layers.4. 2-bit loss 0.8334 -> 0.0509; 4-bit loss 0.0230 -> 0.0057; 43s, peak 3.2 GiB
+model.layers.5. 2-bit loss 0.3877 -> 0.0549; 4-bit loss 0.0196 -> 0.0057; 42s, peak 3.2 GiB
+model.layers.6. 2-bit loss 0.3926 -> 0.0552; 4-bit loss 0.0175 -> 0.0056; 44s, peak 3.2 GiB
+model.layers.7. 2-bit loss 0.2635 -> 0.0521; 4-bit loss 0.0165 -> 0.0057; 45s, peak 3.2 GiB
+model.layers.8. 2-bit loss 0.1533 -> 0.0500; 4-bit loss 0.0155 -> 0.0055; 44s, peak 3.2 GiB
+model.layers.9. 2-bit loss 0.1762 -> 0.0522; 4-bit loss 0.0153 -> 0.0059; 43s, peak 3.2 GiB
+model.layers.10. 2-bit loss 0.1738 -> 0.0527; 4-bit loss 0.0156 -> 0.0059; 42s, peak 3.2 GiB
+model.layers.11. 2-bit loss 0.1559 -> 0.0490; 4-bit loss 0.0155 -> 0.0058; 67s, peak 3.2 GiB
+model.layers.12. 2-bit loss 0.1231 -> 0.0412; 4-bit loss 0.0111 -> 0.0049; 77s, peak 3.2 GiB
+model.layers.13. 2-bit loss 0.1082 -> 0.0376; 4-bit loss 0.0117 -> 0.0048; 76s, peak 3.2 GiB
