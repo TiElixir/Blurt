@@ -1,14 +1,14 @@
 # Phase 4: is a 2-bit start worth it?
 
 Measured 25 December 2026 on an RTX 5070 (12 GB), driver 596.36, Windows 11, weights on a Samsung SSD 990 EVO Plus 2TB
-(NVMe). The speed tests are complete for this engine. **The accuracy tests are complete for the 3B at full disk speed only**;
-see [Not measured](#not-measured).
+(NVMe). Accuracy was tested on the 3B only, and some of it on 100 questions instead of 500. llama.cpp was compared on the 3B
+with cold files only. See [Not measured](#not-measured).
 
 ## Answer
 
 **A 2-bit start gives the earliest first token in nearly every test, but on a fast SSD the gain is small and loading 4-bit
 or 8-bit directly finishes the answer sooner.** On a slow disk the gain is seconds, but most or all of a 256-token answer is
-then written at 2-bit, and its accuracy has not been measured.
+then written at 2-bit, and the 3B got only 33 of 100 maths questions right that way, against 87 at 16-bit.
 
 3B, files not cached, medians of 5 runs. Accuracy is on 500 GSM8K questions.
 
@@ -16,11 +16,40 @@ then written at 2-bit, and its accuracy has not been measured.
 |---|---|---|---|---|
 | 2-bit start, up to 16-bit | **0.36 s** | 3.48 s | 6.49 GiB | 85.0% |
 | 4-bit start, up to 16-bit | 0.52 s | 3.59 s | 6.49 GiB | 86.2% |
-| 4-bit only | 0.52 s | **2.14 s** | **2.25 GiB** | not measured on this engine; 82.0% in Phase 0 |
-| 8-bit only | 0.74 s | 2.89 s | 3.81 GiB | not measured on this engine; 86.4% in Phase 0 |
+| 4-bit only | 0.52 s | **2.14 s** | **2.25 GiB** | 75 of 100 (16-bit: 87 of the same 100) |
+| 8-bit only | 0.74 s | 2.89 s | 3.81 GiB | 84 of 100 (16-bit: 87 of the same 100) |
 | 16-bit only | 1.23 s | 4.30 s | 6.33 GiB | 88.0% (86.8% in Phase 0) |
 
 Phase 0 ran in PyTorch with 16-bit activations, this engine uses 32-bit ones. Compare its scores with its own 16-bit score.
+
+## Against llama.cpp
+
+3B, cold, 5 runs, seconds from process start, median [min-max]. Release b13709 (CUDA), files converted from the same local
+weights. "Fastest" is `--load-mode dio --fit off`, the best of six loading settings tried on Q8_0; those runs were interleaved
+with this engine's. The default runs followed them.
+
+| Engine | First token | 256 tokens |
+|---|---|---|
+| **this engine, 2-bit start** | **0.36 [0.36-0.44]** | 3.54 [3.53-3.58] |
+| this engine, 4-bit only | 0.52 [0.51-0.52] | 2.15 [2.15-2.16] |
+| this engine, 8-bit only | 0.84 [0.81-0.86] | 3.00 [2.96-3.03] |
+| this engine, 16-bit only | 1.24 [1.21-1.25] | 4.32 [4.30-4.33] |
+| llama.cpp Q4_K_M, fastest | 0.83 [0.82-0.84] | **1.89 [1.87-1.90]** |
+| llama.cpp Q8_0, fastest | 1.07 [1.06-1.07] | 2.66 [2.64-2.66] |
+| llama.cpp F16, fastest | 1.59 [1.58-1.63] | 4.32 [4.31-4.36] |
+| llama.cpp Q4_K_M, defaults | 1.22 [1.20-1.22] | 2.27 [2.25-2.27] |
+| llama.cpp Q8_0, defaults | 1.83 [1.81-1.87] | 3.42 [3.40-3.46] |
+| llama.cpp F16, defaults | 3.10 [3.04-3.53] | 5.82 [5.77-6.28] |
+
+- **This engine answers first; llama.cpp finishes first.** Its token speed is higher: 4.0 ms against 6.4 ms at 4-bit, and 6.1 ms
+  against 8.5 ms at 8-bit.
+- First token means the first output byte seen by the launching script. 256 tokens is llama.cpp's last output byte and this
+  engine's own log.
+- "Fastest" reads bypass the file cache. For the default runs the files were dropped from the cache first; they loaded at about
+  2 GB/s, which does not by itself prove they were cold.
+- The answers of the llama.cpp files were not scored, and its 4-bit and 8-bit formats differ from this engine's.
+- Full tables: [fastest](llama/fastest-tables.md), [defaults](llama/default-tables.md). Their "llama.cpp load" column is llama.cpp's
+  own timer, which leaves out loading the model.
 
 ## Where the 2-bit start wins
 
@@ -39,8 +68,8 @@ Phase 0 ran in PyTorch with 16-bit activations, this engine uses 32-bit ones. Co
   weights. The 3B is at 16-bit after 2.48 s against 1.15 s cold, and after 76.4 s against 49.5 s at 0.125 GB/s. For the
   7B, whose stages add up to its final 8-bit, the two are nearly equal on slow disks.
 - **Slow disks: the upgrade comes too late for a 256-token answer.** At both throttled speeds the 3B and 7B wrote all 256
-  tokens at the start precision. The 1.5B left 2-bit after 194 tokens at 0.5 GB/s and not at all at 0.125 GB/s. In
-  Phase 0, 100 tokens at 2-bit cost 27 points on the 3B, 40 on the 1.5B and 10 on the 7B.
+  tokens at the start precision. The 1.5B left 2-bit after 194 tokens at 0.5 GB/s and not at all at 0.125 GB/s. The text
+  still reads well, but the reasoning is broken: 33 of 100 maths questions right on the 3B at 0.5 GB/s, against 87 at 16-bit.
 - **A 4-bit start gains nothing measurable in first-token time over 4-bit only.** What it adds is the upgrade.
 - **The 1.5B hardly benefits.** Cold, it starts at 0.28 s against 0.32 s for 4-bit only and writes about one token at 2-bit.
   With cached files 4-bit only is first (0.29 s against 0.33 s).
@@ -60,6 +89,18 @@ bootstraps.
 | the same, keeping the KV cache | 63.20% | -24.80 [-29.00, -20.60] | 9 / 133 | 13 |
 
 The cache is rebuilt at each switch unless stated.
+
+A shorter test on the first 100 of the same questions, compared with 16-bit on those 100 (87 right):
+
+| Config | Right | Difference from 16-bit (points, 95% interval) | Fixed / broken |
+|---|---|---|---|
+| 8-bit only | 84 | -3.0 [-8.0, +2.0] | 2 / 5 |
+| 4-bit only | 75 | -12.0 [-19.0, -5.0] | 2 / 14 |
+| 2-bit start, full disk speed (from the table above) | 84 | -3.0 [-9.0, +3.0] | - |
+| **2-bit start, reads limited to 0.5 GB/s** | **33** | **-54.0 [-64.0, -44.0]** | 1 / 55 |
+
+At 0.5 GB/s an answer had on average 241 tokens at 2-bit and 51 at 4-bit. These 100 questions are a small sample: 4-bit only
+lost 4.8 points on 500 questions in Phase 0.
 
 - **The Phase 0 result holds:** 10 tokens at 2-bit show no measurable loss.
 - **The natural 2-bit start costs about 3 points.** It wrote 21 to 47 tokens at 2-bit (median 26), longer than the 10
@@ -94,18 +135,17 @@ In the fifth 1.5B run 4-bit was ready before the first token. Moving a single la
 
 - **Fast SSD:** use 8-bit only on the 1.5B and 3B, unless the first few tenths of a second matter more than the finish. The
   2-bit start is useful when the first token matters most, and more so on the 7B.
-- **Slow disk:** prefer a 4-bit start with upgrades. Do not use the 2-bit start for whole answers until its accuracy there is measured.
+- **Slow disk:** prefer a 4-bit start with upgrades. The 2-bit start gives fluent but often wrong answers there.
 - **Always rebuild the cache** after a 2-bit start.
 
 ## Not measured
 
 | Item | Why |
 |---|---|
-| llama.cpp F16, Q8_0, Q4_K_M | needs a download that was not approved, so there is **no comparison with another engine** |
+| llama.cpp on the 1.5B and 7B, with warm files, and its accuracy | left out to save time |
+| llama.cpp on a throttled disk | it has no read throttle, so a fair test was not possible |
 | Accuracy on the 1.5B and 7B on this engine | stopped to free the GPU. 246 of 500 questions of the 1.5B 16-bit reference are saved |
-| Accuracy at 0.5 GB/s | stopped to free the GPU. 11 of 500 questions (3B, 2-bit start) are saved, too few to report |
-| Accuracy at 0.125 GB/s | not planned |
-| Accuracy of 4-bit only and 8-bit only on this engine | not planned; Phase 0 has PyTorch figures |
+| Accuracy of the 4-bit start at 0.5 GB/s, and of any config at 0.125 GB/s | left out to save time |
 | 7B at 16-bit | 15.2 GB does not fit in 12 GB of VRAM |
 | 14B | optional, not started |
 
@@ -117,7 +157,7 @@ $env:PYTHONPATH = "python"; .venv\Scripts\python.exe python\phase4\gsm8k_eval.py
 
 ## Method and limits
 
-- **Runs:** 68 combinations of model, config and disk condition, 5 interleaved rounds, 340 runs. Every run is a new process with
+- **Runs** (this engine; the llama.cpp comparison adds 50): 68 combinations of model, config and disk condition, 5 interleaved rounds, 340 runs. Every run is a new process with
   one 107-token prompt, 256 tokens and a 4,096-token context. All 340 were valid.
 - **Spill:** shared GPU memory grew by at most 1.5 MB beyond the pinned buffers in any run.
 - **Cold** means the weight files were dropped from the Windows file cache, then read with `FILE_FLAG_NO_BUFFERING`. The program,

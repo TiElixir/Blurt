@@ -91,7 +91,8 @@ def llama_table(groups):
         return []
     columns = [("First output byte, parent (ms)", lambda r: r["parent_first_byte_ms"]),
                ("Last output byte, parent (ms)", lambda r: r["parent_last_byte_ms"]),
-               ("Exit, parent (ms)", lambda r: r["parent_exit_ms"])]
+               ("Exit, parent (ms)", lambda r: r["parent_exit_ms"]),
+               ("llama.cpp model load window (ms)", lambda r: r.get("model_load_ms"))]
     columns += [(f"llama.cpp {k.replace('_', ' ')} (ms)", lambda r, k=k: r["llama_timings"].get(f"{k}_ms"))
                 for k in ("load", "prompt_eval", "eval", "total")]
     out = ["| llama.cpp config | n | " + " | ".join(c[0] for c in columns) + " |", "|---|---|" + "---|" * len(columns)]

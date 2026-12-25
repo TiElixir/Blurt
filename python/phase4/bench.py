@@ -18,6 +18,7 @@ import argparse
 import datetime
 import json
 import pathlib
+import re
 import statistics
 import subprocess
 import tempfile
@@ -305,6 +306,8 @@ def parse_log(lines):
 
 def not_cold(record, threshold_gbs):
     """A cold run whose reading was faster than the disk can be, as a whole or in one large pass."""
+    # llama.cpp's read_gbs is only a lower bound, so for it this can only show that a run was not cold,
+    # never that it was.
     speeds = [record["read_gbs"]] + [p["file_bytes"] / p["io_ms"] / 1e6 for p in record.get("parts", [])
                                      if p["file_bytes"] >= BIG_PART and p["io_ms"]]
     return any(s is not None and s > threshold_gbs for s in speeds)
@@ -349,7 +352,7 @@ def run_engine(a, model, config, condition, tmp):
     return record
 
 
-# ---------------------------------------------------------------------------- llama.cpp (untested: no binaries)
+# ---------------------------------------------------------------------------- llama.cpp (run against release b13709)
 
 def llama_program(folder):
     """llama-completion is the plain completion tool in recent releases; before it, llama-cli."""
@@ -376,6 +379,20 @@ def llama_timings(stderr):
     return out
 
 
+def llama_load_ms(stderr):
+    """The model load window in ms: from the "load the model" line to the "llama threadpool init" line, by
+    the M.SS.mmm.uuu timestamps that start llama.cpp's lines; None if either is missing. (The "load time"
+    of its timings no longer includes loading the model.)"""
+    at = []
+    for label in ("load the model", "llama threadpool init"):
+        found = re.search(rf"^(\d+)\.(\d\d)\.(\d{{3}})\.(\d{{3}}) .*{label}", stderr, re.MULTILINE)
+        if not found:
+            return None
+        minutes, seconds, ms, us = map(int, found.groups())
+        at.append(((minutes * 60 + seconds) * 1000 + ms) * 1000 + us)
+    return (at[1] - at[0]) / 1000
+
+
 def run_llama(a, model, config, condition, tmp):
     gguf = find_gguf(a.gguf_dir, model, config)
     prompt = tmp / "prompt.txt"
@@ -390,11 +407,12 @@ def run_llama(a, model, config, condition, tmp):
         raise RuntimeError(f"exit code {got['code']}: {got['stderr'].strip()[-2000:]}")
     timings = llama_timings(got["stderr"])
     size = gguf.stat().st_size
-    load = timings.get("load_ms")
+    load = llama_load_ms(got["stderr"])
     return {"engine": "llama.cpp", "gguf": str(gguf), "file_bytes": size, "llama_timings": timings,
+            "model_load_ms": load,
             "parent_first_byte_ms": got["first_byte_ms"], "parent_last_byte_ms": got["last_byte_ms"],
             "parent_exit_ms": got["exit_ms"],
-            # The load time holds more than the read, so this is a lower bound on the read speed.
+            # The load window holds more than the read, so this is a lower bound on the read speed.
             "read_gbs": size / load / 1e6 if load else None,
             "valid": timings.get("eval_tokens") in (TOKENS - 1, TOKENS), "command": cmd[1:],
             "stderr_tail": got["stderr"][-4000:]}

@@ -1,8 +1,36 @@
 # dumbInfer
 
-A progressive-precision LLM inference engine for NVIDIA GPUs on native Windows. The aim is a shorter cold-start time to
-first token: load a 2-bit version of every layer, start generating, and stream in the rest (2 -> 4 -> 8 -> 16-bit) in the
-background. Emitted tokens are never changed.
+An LLM engine for NVIDIA GPUs on native Windows that starts answering before the model has finished loading. It loads a 2-bit
+version of every layer, starts writing, and streams in the rest (2 -> 4 -> 8 -> 16-bit) in the background. Emitted tokens are
+never changed. Rust and CUDA, not built on another inference engine.
+
+![16-bit only against a 2-bit start, disk reads limited to 0.5 GB/s](docs/demo.gif)
+
+**It is an experiment, and the clip shows both sides of it:** the first token comes after 2.1 s instead of 12.8 s and the text reads
+well, but written entirely at 2-bit the model got 33 of 100 maths questions right, against 87 at 16-bit.
+
+## Results
+
+Qwen2.5-3B-Instruct on an RTX 5070, files not cached, NVMe SSD. Medians of 5 runs from process start. llama.cpp b13709 with the
+fastest loading settings found.
+
+| How it loads | First token | 256 tokens | GSM8K |
+|---|---|---|---|
+| **2-bit start, up to 16-bit** | **0.36 s** | 3.54 s | 85.0% of 500 |
+| 4-bit only | 0.52 s | 2.15 s | 75 of 100 |
+| 8-bit only | 0.84 s | 3.00 s | 84 of 100 |
+| 16-bit only | 1.24 s | 4.32 s | 88.0% of 500 (87 of the same 100) |
+| llama.cpp Q4_K_M | 0.83 s | **1.89 s** | not measured |
+| llama.cpp Q8_0 | 1.07 s | 2.66 s | not measured |
+| llama.cpp F16 | 1.59 s | 4.32 s | not measured |
+
+- **First token:** earliest here with the 2-bit start. **Whole answer:** llama.cpp at 4-bit and 8-bit is faster, and so is loading
+  4-bit or 8-bit directly in this engine.
+- On this SSD the 2-bit start costs 3.0 points against 16-bit (95% interval 0.4 to 5.6).
+- **The KV cache must be rebuilt at each switch.** Keeping the 2-bit cache drops accuracy to 63.2%.
+- On a slow disk the upgrades come too late for a short answer. Start at 4-bit there.
+
+Everything, including what was not measured: [Phase 4 report](results/phase4/REPORT.md).
 
 ## Status
 
@@ -12,26 +40,7 @@ background. Emitted tokens are never changed.
 | 1. File format and converter | done: [format](docs/FORMAT.md) |
 | 2. Static engine (Rust + CUDA) | done |
 | 3. Progressive loading | done: [log format](docs/LOG.md) |
-| 4. Benchmarks | speed done; accuracy done for the 3B only; no llama.cpp comparison: [report](results/phase4/REPORT.md) |
-
-## Results
-
-3B on an RTX 5070 with files not cached, read from an NVMe SSD (5.9 to 7.0 GB/s). Medians of 5 runs, from process start. Accuracy
-is on 500 GSM8K questions.
-
-| How it loads | First token | 256 tokens | Peak VRAM | Accuracy |
-|---|---|---|---|---|
-| 2-bit start, up to 16-bit | 0.36 s | 3.48 s | 6.49 GiB | 85.0% |
-| 4-bit start, up to 16-bit | 0.52 s | 3.59 s | 6.49 GiB | 86.2% |
-| 4-bit only | 0.52 s | 2.14 s | 2.25 GiB | not measured (82.0% in Phase 0) |
-| 8-bit only | 0.74 s | 2.89 s | 3.81 GiB | not measured (86.4% in Phase 0) |
-| 16-bit only | 1.23 s | 4.30 s | 6.33 GiB | 88.0% |
-
-- The 2-bit start gives the earliest first token, but **on a fast SSD, 4-bit only and 8-bit only finish the 3B's answer sooner**.
-- It costs 3.0 points against 16-bit (95% interval 0.4 to 5.6). Keeping the KV cache instead of rebuilding it costs 24.8.
-- At 0.5 GB/s the first token takes 2.1 s against 12.7 s for 16-bit, but all 256 tokens are written at 2-bit. **Accuracy there is
-  not measured.**
-- Also not measured: accuracy of the 1.5B and 7B on this engine, llama.cpp, and the 14B.
+| 4. Benchmarks | speed done; accuracy and llama.cpp on the 3B only: [report](results/phase4/REPORT.md) |
 
 ## Setup
 
@@ -43,6 +52,7 @@ uv venv --python 3.13 .venv; uv pip install --python .venv\Scripts\python.exe -r
 ```
 
 `CUDA_PATH` must point at the CUDA toolkit. The small dequantisation kernel is built with nvcc on first use.
+The models are not included. Commands look in `D:/Research Paper/models` unless given `--models-path`.
 GSM8K goes in `data/gsm8k_test.jsonl` and `data/gsm8k_train.jsonl`, from the openai/grade-school-math repository.
 
 ```powershell
@@ -116,7 +126,7 @@ Set `$env:PYTHONPATH = "python"` first.
 - A speed run is one new process. "Cold" and "warm" refer to the weight files only. A cold run drops them from the file
   cache first by opening them unbuffered, and the engine reads them unbuffered. It is marked not cold if it read more
   than 15% faster than the fastest unbuffered read measured with `readspeed`.
-- llama.cpp is compared when `--llama-dir` and `--gguf-dir` are given. This part has not been run: llama.cpp was not downloaded.
+- llama.cpp is compared when `--llama-dir` and `--gguf-dir` are given (tested with b13709). `--llama-args` passes it more options.
   `python -I python\phase4\purge_standby.py --watch`, started by you in an administrator terminal, together with
   `bench.py --purge-helper`, also empties the standby list before each cold run. Its purge has not been run.
 - `dumbinfer eval` takes prompts as token ids and runs each through progressive loading from the start again; see
@@ -127,3 +137,8 @@ Set `$env:PYTHONPATH = "python"` first.
 On the 3B with all 1,319 GSM8K questions, 10 tokens at 2-bit and the rest at 16-bit score 86.43%, against 86.81% for 16-bit
 alone: a loss of 0.38 points (95% interval -1.74 to +0.99). By 50 tokens at 2-bit the loss is about 10 points, so the
 next stage has to arrive quickly.
+
+## Credits
+
+The staged format follows the idea of Recurrent Residual Quantization ([arXiv 2608.04048](https://arxiv.org/abs/2608.04048)), and the
+learned 2-bit rounding that of SignRound. The models are Qwen2.5 by Alibaba Cloud, under their own licences.

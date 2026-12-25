@@ -116,6 +116,19 @@ llama_perf_context_print:       total time =    2600.00 ms /   357 tokens
                                          "total_tokens": 357}
 
 
+def test_llama_load_window():
+    load = "0.00.145.181 I llama_completion: load the model and apply lora adapter, if any\n"
+    pool = "0.01.743.963 I cmn          init: llama threadpool init, n_threads = 8\n"
+    other = ("0.00.463.150 W load: control-looking token: 128247 '</s>' was not control-type; ...\n"
+             "0.05.459.238 I common_perf_print: prompt eval time =     183.43 ms /   107 tokens (...)\n")
+    assert bench.llama_load_ms(load + other + pool) == 1598.782
+    assert bench.llama_load_ms(load + other) is None
+    assert bench.llama_load_ms(other + pool) is None
+    # Over a minute rollover.
+    assert bench.llama_load_ms(load.replace("0.00.145.181", "0.59.900.000")
+                               + pool.replace("0.01.743.963", "1.00.100.500")) == 200.5
+
+
 def run(config, round_, ttft, final_bits, **more):
     return {"model": "Qwen2.5-3B-Instruct", "config": config, "condition": "cold", "round": round_, "valid": True,
             "not_cold": False, "final_bits": final_bits, "ttft_main_ms": ttft, "ttft_process_ms": ttft + 100,
