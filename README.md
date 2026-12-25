@@ -17,6 +17,10 @@ against 6.33 GiB.
 for 16-bit. With disk reads limited to 0.5 GB/s the upgrades come too late: the text still reads well, but it got 33 of 100 right,
 against 87.
 
+> **Windows and RTX 50-series only for now.** Blurt does not build on Linux or in WSL: the disk reads, GPU memory checks, timing and
+> build script use Windows. The CUDA kernels are compiled only for the RTX 50 series (`compute_120`). It has been tested on one
+> RTX 5070.
+
 ## Results
 
 Qwen2.5-3B-Instruct on an RTX 5070, files not cached, NVMe SSD. Medians of 5 runs from process start. llama.cpp b13709 with the
