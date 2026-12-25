@@ -7,10 +7,11 @@ Blurt loads a 2-bit version of every layer, starts writing, and streams in the r
 the model gets better in the middle of its own answer. What it has already said is never changed. Written in Rust and CUDA for
 NVIDIA GPUs on native Windows, not built on another inference engine.
 
-![One answer, coloured by the precision that wrote each word: 2-bit, 4-bit, 8-bit, 16-bit](docs/demo.gif)
+![Blurt and plain 16-bit answering the same prompt side by side](docs/demo.gif)
 
-One real answer at 1/3 speed, coloured by the precision that wrote each word. The first word comes after 0.36 s, against 1.23 s
-when 16-bit is loaded first.
+The same prompt, side by side at 1/3 speed. Blurt writes its first word after 0.36 s and reaches 16-bit at 2.35 s; plain 16-bit
+writes its first word after 1.23 s. Colours show the precision that wrote each word. Peak GPU memory is about the same: 6.49 GiB
+against 6.33 GiB.
 
 **It is an experiment, and it has a price.** On this fast SSD the 2-bit start got 85.0% of 500 maths questions right, against 88.0%
 for 16-bit. With disk reads limited to 0.5 GB/s the upgrades come too late: the text still reads well, but it got 33 of 100 right,
