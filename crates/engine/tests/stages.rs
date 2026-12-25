@@ -1,8 +1,7 @@
 //! Attaching and dropping precision stages on a loaded model, as Phase 3 will, must give exactly the
 //! logits of a model loaded at that precision. Uses the 0.5B; skipped if its files are not there.
-use engine::cuda::DevBuf;
 use engine::model::{Sizes, State};
-use engine::weights::{Loader, Weights};
+use engine::weights::{Loader, StageBuf, Weights};
 
 #[test]
 fn switching_stages_equals_loading_at_that_precision() {
@@ -31,7 +30,7 @@ fn switching_stages_equals_loading_at_that_precision() {
     w.load_stage(&rrq, 0, &mut loader).unwrap();
     assert_eq!(logits(&w), fresh[0], "2-bit");
     // Stage 1 read on another thread, attached here.
-    let buf: DevBuf = std::thread::scope(|s| s.spawn(|| Loader::new().unwrap().read_stage(&rrq, 1).unwrap()).join().unwrap());
+    let buf: StageBuf = std::thread::scope(|s| s.spawn(|| Loader::new().unwrap().read_stage(&rrq, 1).unwrap()).join().unwrap());
     w.attach(&rrq, 1, buf).unwrap();
     assert_eq!(logits(&w), fresh[1], "4-bit after upgrading");
     w.load_stage(&rrq, 2, &mut loader).unwrap();

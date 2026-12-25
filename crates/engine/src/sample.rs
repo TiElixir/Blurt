@@ -1,7 +1,6 @@
-//! Choosing tokens and the generation loop.
+//! Choosing tokens. The generation loop is in `progressive`.
 use crate::Engine;
 use anyhow::Result;
-use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy)]
 pub enum Sampling {
@@ -56,61 +55,4 @@ fn draw(logits: &[f32], t: f32, u: f64) -> u32 {
         }
     }
     (p.len() - 1) as u32
-}
-
-#[derive(Default)]
-pub struct Generated {
-    pub tokens: Vec<u32>,
-    /// Prompt in to first token out, weights already loaded.
-    pub first_token: Duration,
-    /// The rest of the tokens.
-    pub rest: Duration,
-    pub stopped: bool,
-}
-
-impl Generated {
-    pub fn tokens_per_second(&self) -> Option<f64> {
-        (self.tokens.len() > 1).then(|| (self.tokens.len() - 1) as f64 / self.rest.as_secs_f64())
-    }
-}
-
-/// Continues `prompt` until an end-of-sequence token, `max_new` tokens or a full context.
-/// `on_token` sees every token, the end-of-sequence token included.
-pub fn generate(
-    e: &mut Engine,
-    prompt: &[u32],
-    max_new: usize,
-    sampling: Sampling,
-    mut on_token: impl FnMut(u32) -> Result<()>,
-) -> Result<Generated> {
-    let mut sampler = Sampler::new(sampling);
-    let mut out = Generated::default();
-    let start = Instant::now();
-    e.state.reset();
-    if max_new == 0 {
-        return Ok(out);
-    }
-    let mut rows = e.state.forward(&e.weights, prompt)?;
-    let mut first = start;
-    loop {
-        e.state.queue_logits(&e.weights, rows - 1, 1)?;
-        let token = sampler.pick(e, 0)?;
-        if out.tokens.is_empty() {
-            out.first_token = start.elapsed();
-            first = Instant::now();
-        }
-        out.tokens.push(token);
-        out.stopped = e.rrq.config.eos_token_ids.contains(&token);
-        on_token(token)?;
-        if out.tokens.len() % 32 == 0 {
-            e.mem.sample()?;
-        }
-        if out.stopped || out.tokens.len() == max_new || e.state.len == e.state.sizes.ctx {
-            break;
-        }
-        rows = e.state.forward(&e.weights, &[token])?;
-    }
-    out.rest = first.elapsed();
-    e.mem.sample()?;
-    Ok(out)
 }

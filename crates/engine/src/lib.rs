@@ -1,7 +1,10 @@
-//! A static-precision Qwen2 engine for one NVIDIA GPU: weights from a .rrq file, batch size 1.
+//! A Qwen2 engine for one NVIDIA GPU with weights from a .rrq file, batch size 1: at one precision, or
+//! loading progressively while it generates.
 pub mod cuda;
+pub mod log;
 pub mod mem;
 pub mod model;
+pub mod progressive;
 pub mod sample;
 pub mod synth;
 pub mod text;

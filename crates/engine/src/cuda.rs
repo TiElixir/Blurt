@@ -77,6 +77,19 @@ pub fn synchronize_device() -> Result<()> {
     check(unsafe { cudaDeviceSynchronize() })
 }
 
+static DEVICE: AtomicUsize = AtomicUsize::new(0);
+static DEVICE_PEAK: AtomicUsize = AtomicUsize::new(0);
+
+/// Bytes of device memory held in `DevBuf`s: now, and the most at any moment so far.
+pub fn device_bytes() -> (usize, usize) {
+    (DEVICE.load(Ordering::Relaxed), DEVICE_PEAK.load(Ordering::Relaxed))
+}
+
+/// Starts the peak of `device_bytes` again from what is held now.
+pub fn reset_device_peak() {
+    DEVICE_PEAK.store(DEVICE.load(Ordering::Relaxed), Ordering::Relaxed);
+}
+
 /// Device memory. `ptr` is passed to kernels as is.
 pub struct DevBuf {
     ptr: u64,
@@ -87,6 +100,7 @@ impl DevBuf {
     pub fn new(len: usize) -> Result<Self> {
         let mut p = std::ptr::null_mut();
         check(unsafe { cudaMalloc(&mut p, len.max(1)) })?;
+        DEVICE_PEAK.fetch_max(DEVICE.fetch_add(len, Ordering::Relaxed) + len, Ordering::Relaxed);
         Ok(Self { ptr: p as u64, len })
     }
 
@@ -133,6 +147,7 @@ impl DevBuf {
 impl Drop for DevBuf {
     fn drop(&mut self) {
         unsafe { cudaFree(self.ptr as Ptr) };
+        DEVICE.fetch_sub(self.len, Ordering::Relaxed);
     }
 }
 

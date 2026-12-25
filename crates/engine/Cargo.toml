@@ -12,4 +12,10 @@ rrq = { path = "../rrq" }
 anyhow = "1"
 serde_json = "1"
 tokenizers = { version = "0.21", default-features = false, features = ["onig"] }
-windows = { version = "0.61", features = ["Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }

@@ -11,8 +11,8 @@ background. Emitted tokens are never changed.
 | 0. Quality test | done, target met: [report](results/phase0/REPORT.md) |
 | 1. File format and converter | done: [format](docs/FORMAT.md) |
 | 2. Static engine (Rust + CUDA) | done |
-| 3. Progressive loading | in progress |
-| 4. Benchmarks | not started |
+| 3. Progressive loading | done: [log format](docs/LOG.md) |
+| 4. Benchmarks | in progress |
 
 No speed results exist yet. Phase 0 measures answer quality only, and its run times are not benchmarks.
 
@@ -73,6 +73,15 @@ target\release\dumbinfer.exe run --model Qwen2.5-3B-Instruct --bits 4 --prompt "
 Logits are checked against a float32 PyTorch reference (`python/phase2/reference.py`) through prefill and token-by-token
 decoding. The limit is 1e-3 absolute; the worst case over 1.5B, 3B and 7B at every precision that fits is 3.9e-4. The
 0.5B debug model at plain 2-bit amplifies rounding and has a limit of 1e-2. Activations and the KV cache are float32.
+
+Start at 2-bit and upgrade to 16-bit while generating:
+
+```powershell
+target\release\dumbinfer.exe run --model Qwen2.5-3B-Instruct --start 2 --final 16 --prompt "Why is the sky blue?"
+```
+
+`--kv keep` reuses the KV cache at a switch, and `--throttle 0.5` limits disk reads to 0.5 GB/s. 16-bit weights replace the
+staged ones layer by layer, with at most four layers held twice. The peak is worked out before loading starts.
 
 ## Phase 0 result
 

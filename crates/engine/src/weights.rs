@@ -1,18 +1,28 @@
 //! Weights on the GPU and how they get there.
 //!
-//! Each matrix is a [`Weight`]: a set of optional device addresses. A stage is one device buffer
-//! holding the stage region of the file unchanged, so attaching it fills in addresses and dropping
-//! it clears them. Nothing is ever rewritten.
+//! Each matrix is a [`Weight`]: a set of optional device addresses. The model is cut into units (the
+//! embedding, each layer, the final norm and head), and every unit of every stage has a device buffer
+//! of its own holding that part of the stage region unchanged. Attaching fills in addresses and
+//! dropping clears them; nothing is ever rewritten. Separate buffers let one unit move to 16-bit and
+//! give its lower stages back while the others stay.
 use crate::cuda::{DevBuf, Event, Pinned, Stream, Weight};
 use anyhow::{bail, ensure, Context, Result};
-use rrq::{Blobs, ChunkBuf, Config, Kind, ReadOptions, Reader, Rrq, Sources, Tensor, STAGES};
-use std::collections::{HashMap, VecDeque};
+use rrq::{Blobs, ChunkBuf, Config, Kind, Mode, ReadOptions, Reader, Rrq, Sources, Tensor, Throttle, STAGES};
+use std::collections::{BTreeMap, VecDeque};
+use std::ops::Range;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 const CHUNK: usize = 8 << 20;
 const QUEUE: usize = 4;
 /// Buffers beyond the read queue, so the disk stays busy while the GPU copies.
 const SPARE: usize = 3;
+/// Unwanted bytes between two tensors of a unit that are read through rather than skipped.
+const READ_THROUGH: u64 = 4 << 20;
+/// Device allocations are planned as whole multiples of this, about what the driver takes for a
+/// large one.
+const GRANULE: usize = 2 << 20;
 
 struct HostChunk(Pinned);
 
@@ -36,57 +46,212 @@ struct Span {
     dst: u64,
 }
 
+/// Units are the embedding, the layers in order, and the tail (final norm and, if untied, the head).
+pub fn unit_count(c: &Config) -> usize {
+    c.num_hidden_layers + 2
+}
+
+fn unit_of(slot: Slot, c: &Config) -> usize {
+    match slot {
+        Slot::Embed => 0,
+        Slot::Layer(i, _) => i + 1,
+        Slot::Norm | Slot::Head => c.num_hidden_layers + 1,
+    }
+}
+
+/// Where each unit lies in stage `s`, from the start of the stage; empty where it has nothing there.
+fn stage_units(rrq: &Rrq, s: usize) -> Result<Vec<Range<u64>>> {
+    let mut units: Vec<Option<Range<u64>>> = vec![None; unit_count(&rrq.config)];
+    for t in &rrq.tensors {
+        let Some(blobs) = &t.stages[s] else { continue };
+        let u = unit_of(slot_of(&t.name)?.0, &rrq.config);
+        let unit = units.get_mut(u).context("layer out of range")?;
+        let spans = match blobs {
+            Blobs::Quant { codes, scales } => [Some(codes), Some(scales)],
+            Blobs::Plain { data } => [Some(data), None],
+        };
+        for span in spans.into_iter().flatten() {
+            let range = unit.get_or_insert(span.offset..span.offset);
+            *range = range.start.min(span.offset)..range.end.max(span.offset + span.len);
+        }
+    }
+    Ok(units.into_iter().map(|r| r.unwrap_or(0..0)).collect())
+}
+
+/// The 16-bit buffer of one unit: its tensors, each on a multiple of 256.
+pub struct FullUnit {
+    /// (index in `Rrq::tensors`, offset in the buffer)
+    pub tensors: Vec<(usize, usize)>,
+    pub bytes: usize,
+}
+
+pub fn full_units(rrq: &Rrq) -> Result<Vec<FullUnit>> {
+    let mut units: Vec<FullUnit> =
+        (0..unit_count(&rrq.config)).map(|_| FullUnit { tensors: Vec::new(), bytes: 0 }).collect();
+    for (i, t) in rrq.tensors.iter().enumerate() {
+        let u = unit_of(slot_of(&t.name)?.0, &rrq.config);
+        let unit = units.get_mut(u).context("layer out of range")?;
+        unit.tensors.push((i, unit.bytes));
+        unit.bytes += (t.source.length as usize).next_multiple_of(256);
+    }
+    Ok(units)
+}
+
+fn allocated(bytes: usize) -> usize {
+    bytes.next_multiple_of(GRANULE)
+}
+
+/// Device bytes of each unit in file stage `s`, as allocated.
+pub fn stage_unit_bytes(rrq: &Rrq, s: usize) -> Result<Vec<usize>> {
+    Ok(stage_units(rrq, s)?.into_iter().map(|r| allocated((r.end - r.start) as usize)).collect())
+}
+
+/// Device bytes of each unit at 16-bit, as allocated.
+pub fn full_unit_bytes(rrq: &Rrq) -> Result<Vec<usize>> {
+    Ok(full_units(rrq)?.into_iter().map(|u| allocated(u.bytes)).collect())
+}
+
+/// Bytes of device memory the weights of an operating point take.
+pub fn weight_bytes(rrq: &Rrq, bits: u32) -> Result<usize> {
+    if bits == 16 {
+        return Ok(full_unit_bytes(rrq)?.iter().sum());
+    }
+    let mut total = 0;
+    for &s in stages_for(bits)? {
+        total += stage_unit_bytes(rrq, s)?.iter().sum::<usize>();
+    }
+    Ok(total)
+}
+
+/// One file stage on the device: a buffer per unit that has something in it.
+pub struct StageBuf(Vec<Option<DevBuf>>);
+
+impl StageBuf {
+    pub fn bytes(&self) -> usize {
+        self.0.iter().flatten().map(DevBuf::len).sum()
+    }
+}
+
+/// How weight files are read.
+#[derive(Clone)]
+pub struct Io {
+    pub mode: Mode,
+    /// A limit shared by everything read through clones of it.
+    pub throttle: Option<Throttle>,
+    /// Set from another thread to make a read in progress fail.
+    pub cancel: Arc<AtomicBool>,
+}
+
+impl Default for Io {
+    fn default() -> Self {
+        Self { mode: Mode::Unbuffered, throttle: None, cancel: Arc::default() }
+    }
+}
+
 /// Disk to pinned buffers to GPU in one sequential pass, reads and copies overlapped.
 pub struct Loader {
     stream: Stream,
     free: Vec<(HostChunk, Event)>,
+    io: Io,
 }
 
 impl Loader {
     pub const PINNED_BYTES: usize = CHUNK * (QUEUE + SPARE);
 
     pub fn new() -> Result<Self> {
+        Self::with_io(Io::default())
+    }
+
+    pub fn with_io(io: Io) -> Result<Self> {
         let free = (0..QUEUE + SPARE)
             .map(|_| Ok((HostChunk(Pinned::new(CHUNK)?), Event::new()?)))
             .collect::<Result<_>>()?;
-        Ok(Self { stream: Stream::new()?, free })
+        Ok(Self { stream: Stream::new()?, free, io })
     }
 
-    /// File stage `s` in a new device buffer, for `Weights::attach`. A loader on its own thread can do
+    /// File stage `s` in new device buffers, for `Weights::attach`. A loader on its own thread can do
     /// this while another thread generates.
-    pub fn read_stage(&mut self, rrq: &Rrq, s: usize) -> Result<DevBuf> {
+    pub fn read_stage(&mut self, rrq: &Rrq, s: usize) -> Result<StageBuf> {
         let stage = rrq.stages.get(s).context("there is no such stage")?;
-        let buf = DevBuf::new(stage.length as usize)?;
-        self.run(&rrq.path, &[Span { file_offset: stage.offset, len: stage.length, dst: buf.ptr() }])?;
-        Ok(buf)
+        let units = stage_units(rrq, s)?;
+        let mut bufs = Vec::with_capacity(units.len());
+        let mut spans = Vec::with_capacity(units.len());
+        for r in units {
+            if r.is_empty() {
+                bufs.push(None);
+                continue;
+            }
+            let buf = DevBuf::new((r.end - r.start) as usize)?;
+            spans.push(Span { file_offset: stage.offset + r.start, len: r.end - r.start, dst: buf.ptr() });
+            bufs.push(Some(buf));
+        }
+        spans.sort_by_key(|s| s.file_offset);
+        self.run(&rrq.path, &spans)?;
+        Ok(StageBuf(bufs))
     }
 
-    /// The 16-bit weights from the original files in a new device buffer, for `Weights::attach_full`.
-    pub fn read_full(&mut self, rrq: &Rrq, model_dir: &Path) -> Result<DevBuf> {
-        let sources = Sources::open(rrq, model_dir)?;
-        let buf = DevBuf::new(weight_bytes(rrq, 16)?)?;
-        let mut files: HashMap<usize, Vec<Span>> = HashMap::new();
-        for (t, at) in rrq.tensors.iter().zip(full_offsets(rrq)) {
+    /// The 16-bit weights of one unit in a new device buffer, for `Weights::attach_unit`.
+    pub fn read_unit(&mut self, rrq: &Rrq, sources: &Sources, unit: &FullUnit) -> Result<DevBuf> {
+        let buf = DevBuf::new(unit.bytes)?;
+        let mut files: BTreeMap<usize, Vec<Span>> = BTreeMap::new();
+        for &(i, at) in &unit.tensors {
+            let t = &rrq.tensors[i];
             let span = Span { file_offset: t.source.offset, len: t.source.length, dst: buf.at(at) };
             files.entry(t.source.file).or_default().push(span);
         }
         for (file, mut spans) in files {
             spans.sort_by_key(|s| s.file_offset);
-            self.run(&sources.paths[file], &spans)?;
+            // A unit's tensors can lie far apart in a file: read each cluster of them on its own.
+            let mut from = 0;
+            for i in 1..=spans.len() {
+                let end = spans[i - 1].file_offset + spans[i - 1].len;
+                if i == spans.len() || spans[i].file_offset > end + READ_THROUGH {
+                    self.run(&sources.paths[file], &spans[from..i])?;
+                    from = i;
+                }
+            }
         }
         Ok(buf)
     }
 
-    /// `spans` must be in file order.
+    /// The 16-bit weights from the original files in new device buffers, one per unit, for
+    /// `Weights::attach_full`. Each file is read in one pass.
+    pub fn read_full(&mut self, rrq: &Rrq, model_dir: &Path) -> Result<Vec<DevBuf>> {
+        let sources = Sources::open(rrq, model_dir)?;
+        let mut bufs = Vec::new();
+        let mut files: BTreeMap<usize, Vec<Span>> = BTreeMap::new();
+        for unit in full_units(rrq)? {
+            let buf = DevBuf::new(unit.bytes)?;
+            for &(i, at) in &unit.tensors {
+                let t = &rrq.tensors[i];
+                let span = Span { file_offset: t.source.offset, len: t.source.length, dst: buf.at(at) };
+                files.entry(t.source.file).or_default().push(span);
+            }
+            bufs.push(buf);
+        }
+        for (file, mut spans) in files {
+            spans.sort_by_key(|s| s.file_offset);
+            self.run(&sources.paths[file], &spans)?;
+        }
+        Ok(bufs)
+    }
+
+    /// `spans` must be in file order. Returns once the bytes are on the device.
     fn run(&mut self, path: &Path, spans: &[Span]) -> Result<()> {
         let (Some(first), Some(last)) = (spans.first(), spans.last()) else { return Ok(()) };
         let (start, end) = (first.file_offset, last.file_offset + last.len);
-        let options = ReadOptions { chunk_size: CHUNK, queue_depth: QUEUE, ..ReadOptions::default() };
+        let options = ReadOptions {
+            mode: self.io.mode,
+            chunk_size: CHUNK,
+            queue_depth: QUEUE,
+            throttle: self.io.throttle.clone(),
+        };
         let mut reader: Reader<HostChunk> = Reader::open(path, start, end - start, &options)?;
         let mut lent: VecDeque<Event> = VecDeque::new();    // events of the buffers the reader holds
         let mut copying: VecDeque<(HostChunk, Event)> = VecDeque::new();
         let mut next_span = 0;
         loop {
+            ensure!(!self.io.cancel.load(Ordering::Relaxed), "loading was cancelled");
             while reader.wants_buffer() {
                 let (buf, event) = match self.free.pop() {
                     Some(b) => b,
@@ -122,6 +287,13 @@ impl Loader {
         self.stream.sync()?;
         self.free.extend(copying);
         Ok(())
+    }
+}
+
+/// After a failed or cancelled read, copies may still be running from the pinned buffers.
+impl Drop for Loader {
+    fn drop(&mut self) {
+        let _ = self.stream.sync();
     }
 }
 
@@ -199,32 +371,15 @@ pub fn stages_for(bits: u32) -> Result<&'static [usize]> {
     })
 }
 
-/// Where each tensor goes in the 16-bit buffer: in header order, each on a multiple of 256.
-fn full_offsets(rrq: &Rrq) -> impl Iterator<Item = usize> + '_ {
-    rrq.tensors.iter().scan(0, |end, t| {
-        let at = *end;
-        *end += (t.source.length as usize).next_multiple_of(256);
-        Some(at)
-    })
-}
-
-/// Bytes of device memory the weights of an operating point take.
-pub fn weight_bytes(rrq: &Rrq, bits: u32) -> Result<usize> {
-    Ok(if bits == 16 {
-        rrq.tensors.iter().map(|t| (t.source.length as usize).next_multiple_of(256)).sum()
-    } else {
-        stages_for(bits)?.iter().map(|&s| rrq.stages[s].length as usize).sum()
-    })
-}
-
 pub struct Weights {
     pub config: Config,
     pub embed: Weight,
     head: Option<Weight>,
     pub layers: Vec<Layer>,
     pub norm: u64,
-    stages: [Option<DevBuf>; STAGES],
-    full: Option<DevBuf>,
+    stages: [Option<StageBuf>; STAGES],
+    /// The 16-bit buffer of each unit that has one.
+    full: Vec<Option<DevBuf>>,
 }
 
 impl Weights {
@@ -240,7 +395,7 @@ impl Weights {
             layers: vec![Layer::default(); config.num_hidden_layers],
             norm: 0,
             stages: Default::default(),
-            full: None,
+            full: (0..unit_count(&config)).map(|_| None).collect(),
             config,
         };
         for t in rrq.tensors.iter().filter(|t| t.kind != Kind::Plain) {
@@ -256,6 +411,20 @@ impl Weights {
     /// The head: its own matrix, or the embedding at whatever precision that now has.
     pub fn head(&self) -> Weight {
         self.head.unwrap_or(self.embed)
+    }
+
+    /// How many units are at 16-bit.
+    pub fn full_units(&self) -> usize {
+        self.full.iter().flatten().count()
+    }
+
+    /// The precision of the units that are not at 16-bit: 2, 4 or 8. It is 16 once there is no such
+    /// unit, and 0 while nothing is attached.
+    pub fn bits(&self) -> u32 {
+        if self.full_units() == self.full.len() {
+            return 16;
+        }
+        [0, 2, 4, 8][self.stages.iter().flatten().count()]
     }
 
     fn matrix(&mut self, slot: Slot) -> Result<&mut Weight> {
@@ -279,6 +448,17 @@ impl Weights {
         })
     }
 
+    /// The matrices of one unit.
+    fn unit_matrices(&mut self, u: usize) -> Vec<&mut Weight> {
+        if u == 0 {
+            vec![&mut self.embed]
+        } else if let Some(l) = self.layers.get_mut(u - 1) {
+            vec![&mut l.q, &mut l.k, &mut l.v, &mut l.o, &mut l.gate, &mut l.up, &mut l.down]
+        } else {
+            self.head.as_mut().into_iter().collect()
+        }
+    }
+
     /// Points a norm or bias at its bf16 data.
     fn set_plain(&mut self, t: &Tensor, at: u64) -> Result<()> {
         let (slot, bias) = slot_of(&t.name)?;
@@ -299,22 +479,29 @@ impl Weights {
         self.attach(rrq, s, buf)
     }
 
-    /// Attaches a buffer that already holds the bytes of file stage `s`.
-    pub fn attach(&mut self, rrq: &Rrq, s: usize, buf: DevBuf) -> Result<()> {
+    /// Attaches buffers that already hold the bytes of file stage `s`.
+    pub fn attach(&mut self, rrq: &Rrq, s: usize, buf: StageBuf) -> Result<()> {
         ensure!(s < STAGES && self.stages[s].is_none(), "stage {s} is already attached or does not exist");
         ensure!(s == 0 || self.stages[s - 1].is_some(), "stage {s} needs the stage before it");
-        ensure!(buf.len() == rrq.stages[s].length as usize, "the buffer is not the size of stage {s}");
+        ensure!(self.full_units() == 0, "stages go below the 16-bit weights: attach them first");
+        let units = stage_units(rrq, s)?;
+        ensure!(buf.0.len() == units.len(), "the buffers are not those of this model");
         for t in &rrq.tensors {
             let Some(blobs) = &t.stages[s] else { continue };
+            let slot = slot_of(&t.name)?.0;
+            let u = unit_of(slot, &rrq.config);
+            let (start, b) = (units[u].start, buf.0[u].as_ref().context("a unit has no buffer")?);
+            ensure!(b.len() as u64 == units[u].end - start, "a buffer is not the size of its part of stage {s}");
+            let at = |offset: u64| b.at((offset - start) as usize);
             match blobs {
                 Blobs::Quant { codes, scales } => {
                     // The embedding has no 2-bit residual: its file stage 2 is its second stage.
                     let k = if t.kind == Kind::Embed && s == 2 { 1 } else { s };
-                    let m = self.matrix(slot_of(&t.name)?.0)?;
-                    m.codes[k] = buf.at(codes.offset as usize);
-                    m.scales[k] = buf.at(scales.offset as usize);
+                    let m = self.matrix(slot)?;
+                    m.codes[k] = at(codes.offset);
+                    m.scales[k] = at(scales.offset);
                 }
-                Blobs::Plain { data } => self.set_plain(t, buf.at(data.offset as usize))?,
+                Blobs::Plain { data } => self.set_plain(t, at(data.offset))?,
             }
         }
         self.stages[s] = Some(buf);
@@ -326,22 +513,49 @@ impl Weights {
     pub fn drop_stage(&mut self, s: usize) -> Result<()> {
         ensure!(s < STAGES && self.stages[s].is_some(), "there is no stage {s} to drop");
         ensure!(s + 1 == STAGES || self.stages[s + 1].is_none(), "drop the higher stages first");
-        ensure!(s > 0 || self.full.is_some(), "without stage 0 there is nothing to run");
-        // Kernels already queued may still read the buffer.
+        ensure!(s > 0 || self.full_units() == self.full.len(), "without stage 0 there is nothing to run");
+        // Kernels already queued may still read the buffers.
         crate::cuda::synchronize_device()?;
-        for l in &mut self.layers {
-            for m in [&mut l.q, &mut l.k, &mut l.v, &mut l.o, &mut l.gate, &mut l.up, &mut l.down] {
-                (m.codes[s], m.scales[s]) = (0, 0);
-            }
-        }
-        if s != 1 {
-            let k = s / 2;          // the embedding's second stage is file stage 2
-            for m in [Some(&mut self.embed), self.head.as_mut()].into_iter().flatten() {
+        for u in 0..self.full.len() {
+            for m in self.unit_matrices(u) {
+                // The embedding's second stage is file stage 2; it has nothing in file stage 1.
+                let k = match (m.embed != 0, s) {
+                    (false, _) => s,
+                    (true, 1) => continue,
+                    (true, _) => s / 2,
+                };
                 (m.codes[k], m.scales[k]) = (0, 0);
             }
         }
         self.stages[s] = None;
         Ok(())
+    }
+
+    /// Moves unit `u` to 16-bit: attaches a buffer made by `Loader::read_unit`, which overrides any
+    /// stage that is attached. The next forward pass uses it.
+    pub fn attach_unit(&mut self, rrq: &Rrq, u: usize, buf: DevBuf) -> Result<()> {
+        ensure!(u < self.full.len() && self.full[u].is_none(), "unit {u} is already at 16-bit or does not exist");
+        let layout = full_units(rrq)?;
+        ensure!(buf.len() == layout[u].bytes, "the buffer is not the size of unit {u}");
+        for &(i, at) in &layout[u].tensors {
+            let t = &rrq.tensors[i];
+            match t.kind {
+                Kind::Plain => self.set_plain(t, buf.at(at))?,
+                _ => self.matrix(slot_of(&t.name)?.0)?.full = buf.at(at),
+            }
+        }
+        self.full[u] = Some(buf);
+        Ok(())
+    }
+
+    /// Detaches the staged buffers of a unit that is at 16-bit and hands them over; dropping them
+    /// frees the memory. No queued kernel may still be reading them.
+    pub fn take_unit_stages(&mut self, u: usize) -> Result<Vec<DevBuf>> {
+        ensure!(u < self.full.len() && self.full[u].is_some(), "unit {u} is not at 16-bit");
+        for m in self.unit_matrices(u) {
+            (m.codes, m.scales) = ([0; 3], [0; 3]);
+        }
+        Ok(self.stages.iter_mut().flatten().filter_map(|s| s.0[u].take()).collect())
     }
 
     /// Reads the 16-bit weights and attaches them. They override any stage that is attached.
@@ -350,17 +564,13 @@ impl Weights {
         self.attach_full(rrq, buf)
     }
 
-    /// Attaches a buffer made by `Loader::read_full`.
-    pub fn attach_full(&mut self, rrq: &Rrq, buf: DevBuf) -> Result<()> {
-        ensure!(self.full.is_none(), "the 16-bit weights are already attached");
-        ensure!(buf.len() == weight_bytes(rrq, 16)?, "the buffer is not the size of the 16-bit weights");
-        for (t, at) in rrq.tensors.iter().zip(full_offsets(rrq)) {
-            match t.kind {
-                Kind::Plain => self.set_plain(t, buf.at(at))?,
-                _ => self.matrix(slot_of(&t.name)?.0)?.full = buf.at(at),
-            }
+    /// Attaches the buffers made by `Loader::read_full`.
+    pub fn attach_full(&mut self, rrq: &Rrq, bufs: Vec<DevBuf>) -> Result<()> {
+        ensure!(self.full_units() == 0, "the 16-bit weights are already attached");
+        ensure!(bufs.len() == self.full.len(), "the buffers are not those of this model");
+        for (u, buf) in bufs.into_iter().enumerate() {
+            self.attach_unit(rrq, u, buf)?;
         }
-        self.full = Some(buf);
         Ok(())
     }
 
