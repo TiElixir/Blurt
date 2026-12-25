@@ -20,3 +20,32 @@ model.layers.18. 2-bit loss 0.0831 -> 0.0322; 4-bit loss 0.0083 -> 0.0042; 106s,
 model.layers.19. 2-bit loss 0.0820 -> 0.0301; 4-bit loss 0.0076 -> 0.0037; 106s, peak 3.4 GiB
 model.layers.20. 2-bit loss 0.0761 -> 0.0309; 4-bit loss 0.0078 -> 0.0041; 105s, peak 3.4 GiB
 model.layers.21. 2-bit loss 0.0821 -> 0.0311; 4-bit loss 0.0079 -> 0.0041; 105s, peak 3.4 GiB
+model.layers.0. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-0.safetensors
+model.layers.1. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-1.safetensors
+model.layers.2. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-2.safetensors
+model.layers.3. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-3.safetensors
+model.layers.4. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-4.safetensors
+model.layers.5. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-5.safetensors
+model.layers.6. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-6.safetensors
+model.layers.7. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-7.safetensors
+model.layers.8. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-8.safetensors
+model.layers.9. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-9.safetensors
+model.layers.10. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-10.safetensors
+model.layers.11. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-11.safetensors
+model.layers.12. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-12.safetensors
+model.layers.13. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-13.safetensors
+model.layers.14. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-14.safetensors
+model.layers.15. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-15.safetensors
+model.layers.16. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-16.safetensors
+model.layers.17. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-17.safetensors
+model.layers.18. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-18.safetensors
+model.layers.19. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-19.safetensors
+model.layers.20. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-20.safetensors
+model.layers.21. resumed from D:\Coding\dumbInfer\data\quant\partial\Qwen2.5-7B-Instruct-learned\block-21.safetensors
+model.layers.22. 2-bit loss 0.0922 -> 0.0338; 4-bit loss 0.0090 -> 0.0043; 105s, peak 3.4 GiB
+model.layers.23. 2-bit loss 0.0772 -> 0.0301; 4-bit loss 0.0074 -> 0.0038; 104s, peak 3.4 GiB
+model.layers.24. 2-bit loss 0.0761 -> 0.0266; 4-bit loss 0.0066 -> 0.0035; 104s, peak 3.4 GiB
+model.layers.25. 2-bit loss 0.0665 -> 0.0265; 4-bit loss 0.0062 -> 0.0036; 104s, peak 3.4 GiB
+model.layers.26. 2-bit loss 0.0876 -> 0.0297; 4-bit loss 0.0080 -> 0.0039; 104s, peak 3.4 GiB
+model.layers.27. 2-bit loss 0.4200 -> 0.0575; 4-bit loss 0.0368 -> 0.0072; 104s, peak 3.4 GiB
+saved D:\Coding\dumbInfer\data\quant\Qwen2.5-7B-Instruct-learned.safetensors

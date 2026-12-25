@@ -1,7 +1,7 @@
 # arXiv 2608.04048: Recurrent Residual Quantization (RRQ)
 
 Luo, Dong, Cheng, Shen (Intel), submitted 4 August 2026, v1. Read in full in its HTML version on 24 December 2026,
-except Appendices F to I, which were only searched.
+except from Appendix E onwards, which was only searched.
 
 **What it does.** Stores weights as a low-bit base plus quantised residuals, so one file serves several precisions.
 Its layout is 2+2+2+2 bits (operating points 2, 4, 6 and 8), group size 128, symmetric, with each stage quantised by

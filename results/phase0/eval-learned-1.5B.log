@@ -25,3 +25,9 @@ model ready in 7s, 2.88 GiB
 VRAM free 10.78 of 11.94 GiB, limit 10.28
 Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights:   5%|5         | 17/338 [00:00<00:01, 169.40it/s]Loading weights:  10%|#         | 34/338 [00:00<00:02, 132.79it/s]Loading weights:  15%|#5        | 51/338 [00:00<00:01, 145.71it/s]Loading weights:  20%|#9        | 67/338 [00:00<00:02, 113.58it/s]Loading weights:  24%|##3       | 80/338 [00:00<00:02, 110.14it/s]Loading weights: 100%|##########| 338/338 [00:00<00:00, 477.01it/s]
 model ready in 6s, 2.88 GiB
+VRAM free 10.78 of 11.94 GiB, limit 10.28
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights:   7%|7         | 25/338 [00:00<00:01, 242.31it/s]Loading weights:  15%|#4        | 50/338 [00:00<00:01, 149.24it/s]Loading weights:  20%|#9        | 67/338 [00:00<00:02, 135.10it/s]Loading weights:  25%|##5       | 85/338 [00:00<00:01, 135.73it/s]Loading weights:  30%|##9       | 100/338 [00:00<00:01, 124.13it/s]Loading weights:  33%|###3      | 113/338 [00:00<00:01, 115.52it/s]Loading weights:  37%|###6      | 125/338 [00:01<00:02, 97.18it/s] Loading weights: 100%|##########| 338/338 [00:01<00:00, 320.36it/s]
+model ready in 7s, 2.88 GiB
+VRAM free 10.78 of 11.94 GiB, limit 10.28
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights:   4%|4         | 14/338 [00:00<00:02, 135.79it/s]Loading weights:  10%|#         | 35/338 [00:00<00:01, 167.05it/s]Loading weights:  15%|#5        | 52/338 [00:00<00:01, 163.67it/s]Loading weights:  20%|##        | 69/338 [00:00<00:01, 144.74it/s]Loading weights:  25%|##5       | 85/338 [00:00<00:01, 141.50it/s]Loading weights:  32%|###1      | 108/338 [00:00<00:01, 161.38it/s]Loading weights: 100%|##########| 338/338 [00:00<00:00, 438.50it/s]
+model ready in 6s, 2.88 GiB

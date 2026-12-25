@@ -1,0 +1,15 @@
+VRAM free 10.78 of 11.94 GiB, limit 10.28
+model ready in 6s, 7.19 GiB
+fixed-8            acc 92.40%  unfinished 1  1043s  peak 8.11 GiB  spill 8 MiB
+fixed-4            acc 91.00%  unfinished 0  994s  peak 8.08 GiB  spill 8 MiB
+fixed-2            acc 53.80%  unfinished 5  1109s  peak 8.04 GiB  spill 8 MiB
+2-n10-rebuild      acc 93.00%  unfinished 0  1018s  peak 8.09 GiB  spill 8 MiB
+2-n10-keep         acc 85.20%  unfinished 1  963s  peak 8.01 GiB  spill 8 MiB
+2-n50-rebuild      acc 91.20%  unfinished 0  867s  peak 8.09 GiB  spill 8 MiB
+2-n50-keep         acc 81.20%  unfinished 2  936s  peak 8.08 GiB  spill 8 MiB
+2-n100-rebuild     acc 82.40%  unfinished 1  879s  peak 8.31 GiB  spill 8 MiB
+2-n100-keep        acc 72.80%  unfinished 2  804s  peak 8.31 GiB  spill 8 MiB
+VRAM free 10.78 of 11.94 GiB, limit 10.28
+model ready in 5s, 7.19 GiB
+4-n50-rebuild      acc 92.40%  unfinished 1  966s  peak 8.09 GiB  spill 8 MiB
+4-n50-keep         acc 92.80%  unfinished 2  940s  peak 8.10 GiB  spill 8 MiB

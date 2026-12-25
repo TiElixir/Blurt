@@ -8,8 +8,8 @@ background. Emitted tokens are never changed.
 
 | Phase | State |
 |---|---|
-| 0. Quality test | in progress |
-| 1. File format and converter | not started |
+| 0. Quality test | done, target met: [report](results/phase0/REPORT.md) |
+| 1. File format and converter | in progress |
 | 2. Static engine (Rust + CUDA) | not started |
 | 3. Progressive loading | not started |
 | 4. Benchmarks | not started |
@@ -42,4 +42,12 @@ GSM8K goes in `data/gsm8k_test.jsonl` and `data/gsm8k_train.jsonl`, from the ope
 - **Memory checks.** Windows reports pinned host buffers as shared GPU memory, so spill is measured as growth above
   the pinned amount. PyTorch is capped below free VRAM, so a run fails instead of spilling.
 
-Phase 0 details are in `results/phase0/`.
+- **Learned 2-bit base.** Plain 2-bit rounding prints junk on the 3B. Block-wise learned rounding makes the first
+  tokens readable.
+- **Rebuild the KV cache when leaving 2-bit.** Reusing it costs 8 to 36 points of GSM8K accuracy.
+
+## Phase 0 result
+
+On the 3B with all 1,319 GSM8K questions, 10 tokens at 2-bit and the rest at 16-bit score 86.43%, against 86.81% for 16-bit
+alone: a loss of 0.38 points (95% interval -1.74 to +0.99). By 50 tokens at 2-bit the loss is about 10 points, so the
+next stage has to arrive quickly.
