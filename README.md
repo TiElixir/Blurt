@@ -146,3 +146,7 @@ next stage has to arrive quickly.
 
 The staged format follows the idea of Recurrent Residual Quantization ([arXiv 2608.04048](https://arxiv.org/abs/2608.04048)), and the
 learned 2-bit rounding that of SignRound. The models are Qwen2.5 by Alibaba Cloud, under their own licences.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). It does not cover the models.
