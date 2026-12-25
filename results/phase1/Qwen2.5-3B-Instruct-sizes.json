@@ -1,0 +1,48 @@
+{
+  "model": "Qwen2.5-3B-Instruct",
+  "quantiser": "learned",
+  "parameters": 3085938688,
+  "header_bytes": 118784,
+  "stages": [
+    {
+      "linear_codes": 693633024,
+      "linear_scales": 86704128,
+      "embed_head_codes": 155582464,
+      "embed_head_scales": 9723904,
+      "norms_biases": 483328,
+      "padding": 0,
+      "total": 946126848
+    },
+    {
+      "linear_codes": 693633024,
+      "linear_scales": 86704128,
+      "embed_head_codes": 0,
+      "embed_head_scales": 0,
+      "norms_biases": 0,
+      "padding": 0,
+      "total": 780337152
+    },
+    {
+      "linear_codes": 1387266048,
+      "linear_scales": 86704128,
+      "embed_head_codes": 155582464,
+      "embed_head_scales": 9723904,
+      "norms_biases": 0,
+      "padding": 0,
+      "total": 1639276544
+    }
+  ],
+  "file_bytes": 3365859328,
+  "cumulative_bytes": {
+    "2": 946245632,
+    "4": 1726582784,
+    "8": 3365859328
+  },
+  "effective_bits_per_parameter": {
+    "2": 2.453051023157593,
+    "4": 4.476000228297472,
+    "8": 8.725667405093954
+  },
+  "original_16bit_tensor_bytes": 6171877376,
+  "original_16bit_file_bytes": 6171926992
+}

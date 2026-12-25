@@ -9,8 +9,8 @@ background. Emitted tokens are never changed.
 | Phase | State |
 |---|---|
 | 0. Quality test | done, target met: [report](results/phase0/REPORT.md) |
-| 1. File format and converter | in progress |
-| 2. Static engine (Rust + CUDA) | not started |
+| 1. File format and converter | done: [format](docs/FORMAT.md) |
+| 2. Static engine (Rust + CUDA) | in progress |
 | 3. Progressive loading | not started |
 | 4. Benchmarks | not started |
 
@@ -45,6 +45,20 @@ GSM8K goes in `data/gsm8k_test.jsonl` and `data/gsm8k_train.jsonl`, from the ope
 - **Learned 2-bit base.** Plain 2-bit rounding prints junk on the 3B. Block-wise learned rounding makes the first
   tokens readable.
 - **Rebuild the KV cache when leaving 2-bit.** Reusing it costs 8 to 36 points of GSM8K accuracy.
+
+## Converted files
+
+```powershell
+.venv\Scripts\python.exe python\convert.py --model Qwen2.5-3B-Instruct
+```
+
+Bytes to read to reach each stage, everything included (`results/phase1/`):
+
+| Model | 2-bit | 4-bit | 8-bit | 16-bit original |
+|---|---|---|---|---|
+| 1.5B | 0.49 GB | 0.86 GB | 1.68 GB | 3.09 GB |
+| 3B | 0.95 GB | 1.73 GB | 3.37 GB | 6.17 GB |
+| 7B | 2.42 GB | 4.25 GB | 8.30 GB | 15.23 GB |
 
 ## Phase 0 result
 
