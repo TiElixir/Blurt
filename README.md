@@ -4,10 +4,14 @@ An LLM engine for NVIDIA GPUs on native Windows that starts answering before the
 version of every layer, starts writing, and streams in the rest (2 -> 4 -> 8 -> 16-bit) in the background. Emitted tokens are
 never changed. Rust and CUDA, not built on another inference engine.
 
-![16-bit only against a 2-bit start, disk reads limited to 0.5 GB/s](docs/demo.gif)
+![One answer, coloured by the precision that wrote each word: 2-bit, 4-bit, 8-bit, 16-bit](docs/demo.gif)
 
-**It is an experiment, and the clip shows both sides of it:** the first token comes after 2.1 s instead of 12.8 s and the text reads
-well, but written entirely at 2-bit the model got 33 of 100 maths questions right, against 87 at 16-bit.
+One real answer at 1/3 speed, coloured by the precision that wrote each word. The first word comes after 0.36 s, against 1.23 s
+when 16-bit is loaded first.
+
+**It is an experiment, and it has a price.** On this fast SSD the 2-bit start got 85.0% of 500 maths questions right, against 88.0%
+for 16-bit. With disk reads limited to 0.5 GB/s the upgrades come too late: the text still reads well, but it got 33 of 100 right,
+against 87.
 
 ## Results
 
