@@ -1,4 +1,4 @@
-"""GSM8K on the real engine (`dumbinfer eval`): makes the prompts, runs the configs, prints the tables.
+"""GSM8K on the real engine (`blurt eval`): makes the prompts, runs the configs, prints the tables.
 
     python python/phase4/gsm8k_eval.py run --model Qwen2.5-3B-Instruct
     python python/phase4/gsm8k_eval.py report
@@ -30,7 +30,7 @@ STAGES = ["2-bit", "4-bit", "8-bit", "mixed", "16-bit"]
 
 
 def engine_args(name, final):
-    """The `dumbinfer eval` arguments of a config."""
+    """The `blurt eval` arguments of a config."""
     if m := re.fullmatch(r"fixed-(2|4|8|16|F)", name):
         return ["--bits", str(final if m[1] == "F" else int(m[1]))]
     m = re.fullmatch(r"(2|4|8)-(natural|steps|n\d+)-(rebuild|keep)", name)
@@ -142,7 +142,7 @@ def report(models, out, models_path):
 
 
 def run(a):
-    exe = binary("dumbinfer")
+    exe = binary("blurt")
     failed = []
     for model in a.model:
         final = final_bits(model)

@@ -1,8 +1,11 @@
-# dumbInfer
+# Blurt
 
-An LLM engine for NVIDIA GPUs on native Windows that starts answering before the model has finished loading. It loads a 2-bit
-version of every layer, starts writing, and streams in the rest (2 -> 4 -> 8 -> 16-bit) in the background. Emitted tokens are
-never changed. Rust and CUDA, not built on another inference engine.
+**An LLM engine that starts talking before it has finished loading.** Like anyone who blurts things out, it is quick and sometimes
+wrong.
+
+Blurt loads a 2-bit version of every layer, starts writing, and streams in the rest (2 -> 4 -> 8 -> 16-bit) in the background, so
+the model gets better in the middle of its own answer. What it has already said is never changed. Written in Rust and CUDA for
+NVIDIA GPUs on native Windows, not built on another inference engine.
 
 ![One answer, coloured by the precision that wrote each word: 2-bit, 4-bit, 8-bit, 16-bit](docs/demo.gif)
 
@@ -99,7 +102,7 @@ cargo build --release
 ```
 
 ```powershell
-target\release\dumbinfer.exe run --model Qwen2.5-3B-Instruct --bits 4 --prompt "Why is the sky blue?"
+target\release\blurt.exe run --model Qwen2.5-3B-Instruct --bits 4 --prompt "Why is the sky blue?"
 ```
 
 Logits are checked against a float32 PyTorch reference (`python/phase2/reference.py`) through prefill and token-by-token
@@ -109,7 +112,7 @@ decoding. The limit is 1e-3 absolute; the worst case over 1.5B, 3B and 7B at eve
 Start at 2-bit and upgrade to 16-bit while generating:
 
 ```powershell
-target\release\dumbinfer.exe run --model Qwen2.5-3B-Instruct --start 2 --final 16 --prompt "Why is the sky blue?"
+target\release\blurt.exe run --model Qwen2.5-3B-Instruct --start 2 --final 16 --prompt "Why is the sky blue?"
 ```
 
 `--kv keep` reuses the KV cache at a switch, and `--throttle 0.5` limits disk reads to 0.5 GB/s. 16-bit weights replace the
@@ -133,8 +136,9 @@ Set `$env:PYTHONPATH = "python"` first.
 - llama.cpp is compared when `--llama-dir` and `--gguf-dir` are given (tested with b13709). `--llama-args` passes it more options.
   `python -I python\phase4\purge_standby.py --watch`, started by you in an administrator terminal, together with
   `bench.py --purge-helper`, also empties the standby list before each cold run. Its purge has not been run.
-- `dumbinfer eval` takes prompts as token ids and runs each through progressive loading from the start again; see
-  `dumbinfer` without arguments.
+- Raw results recorded before the rename call the engine `dumbinfer`.
+- `blurt eval` takes prompts as token ids and runs each through progressive loading from the start again; see
+  `blurt` without arguments.
 
 ## Phase 0 result
 

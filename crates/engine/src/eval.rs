@@ -196,7 +196,7 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let path = std::env::temp_dir().join(format!("dumbinfer-eval-{}-{name}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("blurt-eval-{}-{name}", std::process::id()));
         let _ = std::fs::remove_file(&path);
         path
     }

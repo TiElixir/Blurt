@@ -36,7 +36,7 @@ PROMPT = ("You are helping a friend who has just moved into a flat with a small 
           "morning. They would like to grow some herbs and a few vegetables there, but they have never gardened "
           "before. Explain which plants are likely to do well, what containers and soil they should buy, how often "
           "to water, and which mistakes beginners usually make in the first month.")
-# What `dumbinfer run` wraps a prompt in (crates/engine/src/text.rs).
+# What `blurt run` wraps a prompt in (crates/engine/src/text.rs).
 CHAT = ("<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n"
         "<|im_start|>user\n{}<|im_end|>\n<|im_start|>assistant\n")
 THROTTLES = {"t0.5": 0.5, "t0.125": 0.125}
@@ -51,7 +51,7 @@ BIG_PART = 256 << 20
 # ---------------------------------------------------------------------------- what to run
 
 def engine_args(config, model):
-    """The `dumbinfer run` arguments of a config."""
+    """The `blurt run` arguments of a config."""
     if config.startswith("direct-"):
         return ["--bits", config.split("-")[1]]
     _, start, kv = config.split("-")
@@ -252,7 +252,7 @@ def switch_stalls(times, kinds, events):
 
 
 def parse_log(lines):
-    """One run of `dumbinfer run --log` (docs/LOG.md) as a record."""
+    """One run of `blurt run --log` (docs/LOG.md) as a record."""
     events = [json.loads(line) for line in lines if line.strip()]
     named = lambda *n: [e for e in events if e["event"] in n]
     start, end = named("start")[0], named("end")[0]
@@ -332,7 +332,7 @@ def run_engine(a, model, config, condition, tmp):
         weights += sorted(models.glob("*.safetensors"))
     log = tmp / "run.jsonl"
     log.unlink(missing_ok=True)
-    cmd = [str(binary("dumbinfer")), "run", "--model", model, *engine_args(config, model),
+    cmd = [str(binary("blurt")), "run", "--model", model, *engine_args(config, model),
            "--io", "buffered" if condition == "warm" else "unbuffered",
            "--max-new", str(TOKENS), "--ctx", str(CTX), "--ignore-eos", "--prompt", PROMPT, "--log", str(log),
            "--rrq", str(rrq_path(model)), "--models-path", a.models_path]
@@ -346,7 +346,7 @@ def run_engine(a, model, config, condition, tmp):
     record = parse_log(log.read_text(encoding="utf-8").splitlines())
     if len(record["token_ms"]) != TOKENS:
         raise RuntimeError(f"{len(record['token_ms'])} tokens instead of {TOKENS}")
-    record |= {"engine": "dumbinfer", "final_bits": int(config.split("-")[1]) if config.startswith("direct")
+    record |= {"engine": "blurt", "final_bits": int(config.split("-")[1]) if config.startswith("direct")
                else final_bits(model), "parent_first_byte_ms": got["first_byte_ms"], "parent_exit_ms": got["exit_ms"],
                "command": cmd[1:]}
     return record
@@ -465,7 +465,7 @@ def main():
     threshold = info["read_speed"]["not_cold_above_gbs"]
 
     failed = busy = 0
-    with tempfile.TemporaryDirectory(prefix="dumbinfer-bench-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="blurt-bench-") as tmp:
         for i, (model, config, condition, r) in enumerate(todo, 1):
             name = run_name(model, config, condition, r)
             time.sleep(a.pause)

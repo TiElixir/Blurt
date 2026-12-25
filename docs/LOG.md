@@ -1,6 +1,6 @@
 # The run log
 
-`dumbinfer run --log FILE.jsonl` writes one JSON object per line. Every object has:
+`blurt run --log FILE.jsonl` writes one JSON object per line. Every object has:
 
 | Field | Meaning |
 |---|---|

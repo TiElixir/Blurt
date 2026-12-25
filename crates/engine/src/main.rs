@@ -11,19 +11,19 @@ mod check;
 mod eval;
 mod summary;
 
-const USAGE: &str = "dumbinfer run   --model NAME (--bits B | --start B --final B) --prompt TEXT
-                 [--kv rebuild|keep] [--switch-at 4:10,8:30,16:60] [--stop-at-end]
-                 [--throttle GB/s] [--io unbuffered|buffered] [--log FILE.jsonl]
-                 [--max-new N] [--ctx N] [--raw] [--temperature T] [--seed S] [--rrq PATH] [--models-path DIR]
-                 [--ignore-eos]
+const USAGE: &str = "blurt run   --model NAME (--bits B | --start B --final B) --prompt TEXT
+             [--kv rebuild|keep] [--switch-at 4:10,8:30,16:60] [--stop-at-end]
+             [--throttle GB/s] [--io unbuffered|buffered] [--log FILE.jsonl]
+             [--max-new N] [--ctx N] [--raw] [--temperature T] [--seed S] [--rrq PATH] [--models-path DIR]
+             [--ignore-eos]
                  B is 2, 4, 8 or 16; --bits B is --start B --final B
-dumbinfer eval  --model NAME (--bits B | --start B --final B) --prompts IN.jsonl --out OUT.jsonl
-                 [--kv rebuild|keep] [--switch-at ...] [--stop-at-end] [--throttle GB/s] [--io unbuffered|buffered]
-                 [--max-new N (768)] [--ctx N] [--rrq PATH] [--models-path DIR]
+blurt eval  --model NAME (--bits B | --start B --final B) --prompts IN.jsonl --out OUT.jsonl
+             [--kv rebuild|keep] [--switch-at ...] [--stop-at-end] [--throttle GB/s] [--io unbuffered|buffered]
+             [--max-new N (768)] [--ctx N] [--rrq PATH] [--models-path DIR]
                  greedy; prompts are lines {\"id\": N, \"ids\": [..]}; questions already in OUT are skipped
-dumbinfer check --model NAME --bits B --reference FILE [--rrq PATH] [--models-path DIR]
-dumbinfer bench-kernels
-dumbinfer bench-model --model NAME --bits B [--rrq PATH] [--models-path DIR]";
+blurt check --model NAME --bits B --reference FILE [--rrq PATH] [--models-path DIR]
+blurt bench-kernels
+blurt bench-model --model NAME --bits B [--rrq PATH] [--models-path DIR]";
 
 pub struct Args {
     pub command: String,
