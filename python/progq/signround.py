@@ -161,12 +161,13 @@ def _load_block(path, settings):
 
 
 def learn(blocks, rotary, embed_fp, embed_q, ids, group=64, iters=(400, 200), batch=8, look_ahead=16.0, log=print,
-          checkpoint=None):
+          checkpoint=None, keep=True):
     """blocks yields (prefix, decoder layer on the GPU in bf16). Returns
     {weight name: [(codes, scales) for the base, (codes, scales) for the first residual]}.
 
     With checkpoint, a directory, each block is saved there as it finishes, and a block already
-    saved is read back instead of trained, so a killed run carries on to the same result."""
+    saved is read back instead of trained, so a killed run carries on to the same result.
+    keep=False returns nothing and leaves the blocks on disk only: the 7B's codes are 13 GB."""
     n, length = ids.shape
     if checkpoint is not None:
         checkpoint = pathlib.Path(checkpoint)
@@ -241,8 +242,9 @@ def learn(blocks, rotary, embed_fp, embed_q, ids, group=64, iters=(400, 200), ba
             streams[stage] = run_all(layer, streams[stage])
             note.append(f"{2 * (stage + 1)}-bit loss {first:.4f} -> {best_loss:.4f}")
         fp = fp_next
-        for k, m in learned.items():
-            out[f"{prefix}{k}.weight"] = m.done
+        if keep:
+            for k, m in learned.items():
+                out[f"{prefix}{k}.weight"] = m.done
         if stored is not None:
             log(f"{prefix} resumed from {path}")
         else:
