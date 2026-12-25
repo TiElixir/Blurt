@@ -10,8 +10,8 @@ background. Emitted tokens are never changed.
 |---|---|
 | 0. Quality test | done, target met: [report](results/phase0/REPORT.md) |
 | 1. File format and converter | done: [format](docs/FORMAT.md) |
-| 2. Static engine (Rust + CUDA) | in progress |
-| 3. Progressive loading | not started |
+| 2. Static engine (Rust + CUDA) | done |
+| 3. Progressive loading | in progress |
 | 4. Benchmarks | not started |
 
 No speed results exist yet. Phase 0 measures answer quality only, and its run times are not benchmarks.
@@ -59,6 +59,20 @@ Bytes to read to reach each stage, everything included (`results/phase1/`):
 | 1.5B | 0.49 GB | 0.86 GB | 1.68 GB | 3.09 GB |
 | 3B | 0.95 GB | 1.73 GB | 3.37 GB | 6.17 GB |
 | 7B | 2.42 GB | 4.25 GB | 8.30 GB | 15.23 GB |
+
+## Engine
+
+```powershell
+cargo build --release
+```
+
+```powershell
+target\release\dumbinfer.exe run --model Qwen2.5-3B-Instruct --bits 4 --prompt "Why is the sky blue?"
+```
+
+Logits are checked against a float32 PyTorch reference (`python/phase2/reference.py`) through prefill and token-by-token
+decoding. The limit is 1e-3 absolute; the worst case over 1.5B, 3B and 7B at every precision that fits is 3.9e-4. The
+0.5B debug model at plain 2-bit amplifies rounding and has a limit of 1e-2. Activations and the KV cache are float32.
 
 ## Phase 0 result
 
