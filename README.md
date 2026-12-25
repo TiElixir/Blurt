@@ -12,9 +12,26 @@ background. Emitted tokens are never changed.
 | 1. File format and converter | done: [format](docs/FORMAT.md) |
 | 2. Static engine (Rust + CUDA) | done |
 | 3. Progressive loading | done: [log format](docs/LOG.md) |
-| 4. Benchmarks | in progress |
+| 4. Benchmarks | speed done; accuracy done for the 3B only; no llama.cpp comparison: [report](results/phase4/REPORT.md) |
 
-No speed results exist yet. Phase 0 measures answer quality only, and its run times are not benchmarks.
+## Results
+
+3B on an RTX 5070 with files not cached, read from an NVMe SSD (5.9 to 7.0 GB/s). Medians of 5 runs, from process start. Accuracy
+is on 500 GSM8K questions.
+
+| How it loads | First token | 256 tokens | Peak VRAM | Accuracy |
+|---|---|---|---|---|
+| 2-bit start, up to 16-bit | 0.36 s | 3.48 s | 6.49 GiB | 85.0% |
+| 4-bit start, up to 16-bit | 0.52 s | 3.59 s | 6.49 GiB | 86.2% |
+| 4-bit only | 0.52 s | 2.14 s | 2.25 GiB | not measured (82.0% in Phase 0) |
+| 8-bit only | 0.74 s | 2.89 s | 3.81 GiB | not measured (86.4% in Phase 0) |
+| 16-bit only | 1.23 s | 4.30 s | 6.33 GiB | 88.0% |
+
+- The 2-bit start gives the earliest first token, but **on a fast SSD, 4-bit only and 8-bit only finish the 3B's answer sooner**.
+- It costs 3.0 points against 16-bit (95% interval 0.4 to 5.6). Keeping the KV cache instead of rebuilding it costs 24.8.
+- At 0.5 GB/s the first token takes 2.1 s against 12.7 s for 16-bit, but all 256 tokens are written at 2-bit. **Accuracy there is
+  not measured.**
+- Also not measured: accuracy of the 1.5B and 7B on this engine, llama.cpp, and the 14B.
 
 ## Setup
 
@@ -44,7 +61,8 @@ GSM8K goes in `data/gsm8k_test.jsonl` and `data/gsm8k_train.jsonl`, from the ope
 
 - **Learned 2-bit base.** Plain 2-bit rounding prints junk on the 3B. Block-wise learned rounding makes the first
   tokens readable.
-- **Rebuild the KV cache when leaving 2-bit.** Reusing it costs 8 to 36 points of GSM8K accuracy.
+- **Rebuild the KV cache when leaving 2-bit.** Reusing it costs 8 to 36 points of GSM8K accuracy in
+  Phase 0, and 22 on the engine with the 3B.
 
 ## Converted files
 
@@ -98,7 +116,7 @@ Set `$env:PYTHONPATH = "python"` first.
 - A speed run is one new process. "Cold" and "warm" refer to the weight files only. A cold run drops them from the file
   cache first by opening them unbuffered, and the engine reads them unbuffered. It is marked not cold if it read more
   than 15% faster than the fastest unbuffered read measured with `readspeed`.
-- llama.cpp is compared when `--llama-dir` and `--gguf-dir` are given. This part has not been run against llama.cpp.
+- llama.cpp is compared when `--llama-dir` and `--gguf-dir` are given. This part has not been run: llama.cpp was not downloaded.
   `python -I python\phase4\purge_standby.py --watch`, started by you in an administrator terminal, together with
   `bench.py --purge-helper`, also empties the standby list before each cold run. Its purge has not been run.
 - `dumbinfer eval` takes prompts as token ids and runs each through progressive loading from the start again; see
