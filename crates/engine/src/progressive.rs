@@ -138,7 +138,7 @@ enum Part {
 }
 
 enum Message {
-    Part { part: Part, at: Instant, read_ms: f64, free_ms: f64 },
+    Part { part: Part, at: Instant, read_ms: f64, free_ms: f64, file_bytes: u64, io_ms: f64 },
     Failed(String, Instant),
     Done,
 }
@@ -182,10 +182,12 @@ impl Job {
         }
     }
 
-    fn send(&self, part: Part, started: Instant, free_ms: f64) -> Result<()> {
+    fn send(&self, loader: &mut Loader, part: Part, started: Instant, free_ms: f64) -> Result<()> {
         let at = Instant::now();
         let read_ms = (at - started).as_secs_f64() * 1e3;
-        let message = Message::Part { part, at, read_ms, free_ms };
+        let (file_bytes, read_time) = loader.take_io();
+        let io_ms = read_time.as_secs_f64() * 1e3;
+        let message = Message::Part { part, at, read_ms, free_ms, file_bytes, io_ms };
         self.out.send(message).map_err(|_| anyhow!("generation is over"))
     }
 
@@ -195,12 +197,12 @@ impl Job {
         if self.start == 16 {
             let started = Instant::now();
             let bufs = loader.read_full(rrq, &self.model_dir).context("loading the 16-bit weights")?;
-            return self.send(Part::Full(bufs), started, 0.0);
+            return self.send(&mut loader, Part::Full(bufs), started, 0.0);
         }
         for &s in stages_for(self.last.min(8))? {
             let started = Instant::now();
             let buf = loader.read_stage(rrq, s).with_context(|| format!("loading the {}-bit stage", [2, 4, 8][s]))?;
-            self.send(Part::Stage(s, buf), started, 0.0)?;
+            self.send(&mut loader, Part::Stage(s, buf), started, 0.0)?;
         }
         if self.last != 16 {
             return Ok(());
@@ -228,7 +230,7 @@ impl Job {
             }
             let started = Instant::now();
             let buf = loader.read_unit(rrq, &sources, unit).context("loading the 16-bit weights")?;
-            self.send(Part::Unit(u, buf), started, free_ms)?;
+            self.send(&mut loader, Part::Unit(u, buf), started, free_ms)?;
             waiting += 1;
         }
         Ok(())
@@ -297,6 +299,9 @@ pub struct Session {
     final_ms: Option<f64>,
     cancel: Arc<AtomicBool>,
     busy: Arc<AtomicBool>,
+    /// Bytes read from files for the parts handed over so far, and the time reading them took.
+    file_bytes: u64,
+    io_ms: f64,
 }
 
 impl Session {
@@ -308,6 +313,10 @@ impl Session {
         cuda::reset_device_peak();
         let mem = Memory::new()?;
         let rrq = Rrq::open(rrq_path)?;
+        if options.last == 16 {
+            // Found missing only when the loader got there, a run would stay at 8-bit.
+            Sources::open(&rrq, model_dir).context("the 16-bit weights are needed for a final precision of 16-bit")?;
+        }
         let sizes = Sizes { ctx: options.ctx, logit_rows: 1 };
         let weight = planned_weight_bytes(&rrq, options.start, options.last)?;
         let planned_bytes = weight + State::bytes(&rrq.config, sizes);
@@ -367,6 +376,8 @@ impl Session {
             final_ms: None,
             cancel,
             busy,
+            file_bytes: 0,
+            io_ms: 0.0,
         })
     }
 
@@ -377,17 +388,22 @@ impl Session {
     /// Logs a message and queues it.
     fn arrived(&mut self, m: Message) -> Result<()> {
         match &m {
-            Message::Part { part, at, read_ms, free_ms } => {
+            Message::Part { part, at, read_ms, free_ms, file_bytes, io_ms } => {
                 let t = self.clock.at(*at);
+                self.file_bytes += file_bytes;
+                self.io_ms += io_ms;
                 match part {
                     Part::Stage(s, buf) => self.log.event(t, "stage_ready", json!({
                         "bits": ([2, 4, 8][*s]), "bytes": buf.bytes(), "read_ms": read_ms,
+                        "file_bytes": file_bytes, "io_ms": io_ms,
                     }))?,
                     Part::Unit(u, buf) => self.log.event(t, "unit_ready", json!({
                         "unit": u, "bytes": buf.len(), "read_ms": read_ms, "free_ms": free_ms,
+                        "file_bytes": file_bytes, "io_ms": io_ms,
                     }))?,
                     Part::Full(bufs) => self.log.event(t, "stage_ready", json!({
                         "bits": 16, "bytes": bufs.iter().map(DevBuf::len).sum::<usize>(), "read_ms": read_ms,
+                        "file_bytes": file_bytes, "io_ms": io_ms,
                     }))?,
                 }
             }
@@ -585,6 +601,8 @@ impl Session {
             "peak_allocated_bytes": cuda::device_bytes().1,
             "spill_bytes": mem.peak_spill,
             "valid": !mem.spilled(),
+            "file_bytes": self.file_bytes,
+            "io_ms": self.io_ms,
         }))?;
         self.log.flush()?;
         Ok(out)

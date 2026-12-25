@@ -83,6 +83,27 @@ target\release\dumbinfer.exe run --model Qwen2.5-3B-Instruct --start 2 --final 1
 `--kv keep` reuses the KV cache at a switch, and `--throttle 0.5` limits disk reads to 0.5 GB/s. 16-bit weights replace the
 staged ones layer by layer, with at most four layers held twice. The peak is worked out before loading starts.
 
+## Benchmarks
+
+Both run on the built engine (`CARGO_TARGET_DIR` is honoured), resume where they stopped, and want an otherwise idle PC.
+Set `$env:PYTHONPATH = "python"` first.
+
+```powershell
+.venv\Scripts\python.exe python\phase4\bench.py --list       # what would run and what is left out
+.venv\Scripts\python.exe python\phase4\bench.py              # speed: 5 interleaved rounds into results\phase4\bench
+.venv\Scripts\python.exe python\phase4\bench_report.py
+.venv\Scripts\python.exe python\phase4\gsm8k_eval.py run     # accuracy and tokens per stage, results\phase4\eval
+```
+
+- A speed run is one new process. "Cold" and "warm" refer to the weight files only. A cold run drops them from the file
+  cache first by opening them unbuffered, and the engine reads them unbuffered. It is marked not cold if it read more
+  than 15% faster than the fastest unbuffered read measured with `readspeed`.
+- llama.cpp is compared when `--llama-dir` and `--gguf-dir` are given. This part has not been run against llama.cpp.
+  `python -I python\phase4\purge_standby.py --watch`, started by you in an administrator terminal, together with
+  `bench.py --purge-helper`, also empties the standby list before each cold run. Its purge has not been run.
+- `dumbinfer eval` takes prompts as token ids and runs each through progressive loading from the start again; see
+  `dumbinfer` without arguments.
+
 ## Phase 0 result
 
 On the 3B with all 1,319 GSM8K questions, 10 tokens at 2-bit and the rest at 16-bit score 86.43%, against 86.81% for 16-bit

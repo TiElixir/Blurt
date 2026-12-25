@@ -8,13 +8,19 @@ use std::path::Path;
 
 mod bench;
 mod check;
+mod eval;
 mod summary;
 
 const USAGE: &str = "dumbinfer run   --model NAME (--bits B | --start B --final B) --prompt TEXT
                  [--kv rebuild|keep] [--switch-at 4:10,8:30,16:60] [--stop-at-end]
                  [--throttle GB/s] [--io unbuffered|buffered] [--log FILE.jsonl]
                  [--max-new N] [--ctx N] [--raw] [--temperature T] [--seed S] [--rrq PATH] [--models-path DIR]
+                 [--ignore-eos]
                  B is 2, 4, 8 or 16; --bits B is --start B --final B
+dumbinfer eval  --model NAME (--bits B | --start B --final B) --prompts IN.jsonl --out OUT.jsonl
+                 [--kv rebuild|keep] [--switch-at ...] [--stop-at-end] [--throttle GB/s] [--io unbuffered|buffered]
+                 [--max-new N (768)] [--ctx N] [--rrq PATH] [--models-path DIR]
+                 greedy; prompts are lines {\"id\": N, \"ids\": [..]}; questions already in OUT are skipped
 dumbinfer check --model NAME --bits B --reference FILE [--rrq PATH] [--models-path DIR]
 dumbinfer bench-kernels
 dumbinfer bench-model --model NAME --bits B [--rrq PATH] [--models-path DIR]";
@@ -38,6 +44,9 @@ pub struct Args {
     pub max_new: usize,
     pub ctx: usize,
     pub raw: bool,
+    pub ignore_eos: bool,
+    pub prompts: Option<String>,
+    pub out: Option<String>,
     pub temperature: f32,
     pub seed: u64,
 }
@@ -63,9 +72,15 @@ fn parse() -> Result<Args> {
         max_new: 512,
         ctx: 4096,
         raw: false,
+        ignore_eos: false,
+        prompts: None,
+        out: None,
         temperature: 0.0,
         seed: 0,
     };
+    if a.command == "eval" {
+        a.max_new = 768;
+    }
     while let Some(flag) = args.next() {
         if flag == "--raw" {
             a.raw = true;
@@ -73,6 +88,10 @@ fn parse() -> Result<Args> {
         }
         if flag == "--stop-at-end" {
             a.stop_at_end = true;
+            continue;
+        }
+        if flag == "--ignore-eos" {
+            a.ignore_eos = true;
             continue;
         }
         let v = args.next().with_context(|| format!("{flag} needs a value\n{USAGE}"))?;
@@ -101,6 +120,8 @@ fn parse() -> Result<Args> {
             }
             "--log" => a.log = Some(v),
             "--prompt" => a.prompt = Some(v),
+            "--prompts" => a.prompts = Some(v),
+            "--out" => a.out = Some(v),
             "--reference" => a.reference = Some(v),
             "--max-new" => a.max_new = v.parse()?,
             "--ctx" => a.ctx = v.parse()?,
@@ -110,7 +131,7 @@ fn parse() -> Result<Args> {
         }
     }
     let valid = |b: u32| [2, 4, 8, 16].contains(&b);
-    if a.command == "run" {
+    if a.command == "run" || a.command == "eval" {
         if a.bits != 0 {
             if a.start != 0 || a.last != 0 {
                 bail!("give --bits, or --start and --final, not both\n{USAGE}");
@@ -149,6 +170,7 @@ fn run(a: &Args, clock: Clock) -> Result<()> {
         ctx: a.ctx,
         max_new: a.max_new,
         sampling,
+        stop_at_eos: !a.ignore_eos,
         ..Options::default()
     };
     // Loading starts here; the tokenizer is read while it goes on.
@@ -177,6 +199,7 @@ fn main() -> Result<()> {
     let a = parse()?;
     match a.command.as_str() {
         "run" => run(&a, clock),
+        "eval" => eval::run(&a, clock),
         "check" => check::run(&a),
         "bench-kernels" => bench::kernels(),
         "bench-model" => bench::model(&a),

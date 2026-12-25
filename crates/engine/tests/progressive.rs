@@ -261,10 +261,13 @@ fn the_7b_goes_to_8_bit_and_refuses_16_bit_at_once() {
 fn a_loader_error_is_reported_and_the_tokens_stand() {
     let _gpu = gpu();
     let Some(f) = files(SMALL) else { return };
-    // A model folder without the 16-bit files: stages 4 and 8 load from the .rrq, then 16 fails.
-    let empty = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("no-weights");
-    std::fs::create_dir_all(&empty).unwrap();
-    let missing = (f.0.clone(), empty);
+    // A model folder whose 16-bit files have the right size but are locked: they pass the check at
+    // the start, stages 4 and 8 load from the .rrq, then reading for 16-bit fails.
+    let (folder, locks) = stand_ins(&f, "locked-weights", 0);
+    for file in &locks {
+        file.lock().unwrap();
+    }
+    let missing = (f.0.clone(), folder.clone());
     let good = run(&f, options(2, 8, &[(4, 3), (8, 6)], 15));
     for kv in [Kv::Rebuild, Kv::Keep] {
         let mut s = session(&missing, Options { kv, ..options(2, 16, &[(4, 3), (8, 6), (16, 9)], 15) }).unwrap();
@@ -289,6 +292,48 @@ fn a_loader_error_is_reported_and_the_tokens_stand() {
     let mut s = session(&missing, options(16, 16, &[], 4)).unwrap();
     let error = s.generate(&prompt(), |_| Ok(true)).unwrap_err().to_string();
     assert!(error.contains("16-bit"), "{error}");
+    drop(s);
+    drop(locks);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// A model folder with empty files in place of the 16-bit ones, each `short` bytes smaller.
+fn stand_ins(f: &(PathBuf, PathBuf), name: &str, short: u64) -> (PathBuf, Vec<std::fs::File>) {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    std::fs::create_dir_all(&folder).unwrap();
+    let files = Rrq::open(&f.0)
+        .unwrap()
+        .sources
+        .iter()
+        .map(|source| {
+            let file = std::fs::File::create(folder.join(&source.name)).unwrap();
+            file.set_len(source.size - short).unwrap();
+            file
+        })
+        .collect();
+    (folder, files)
+}
+
+#[test]
+fn missing_or_wrong_16_bit_files_are_refused_before_loading() {
+    let _gpu = gpu();
+    let Some(f) = files(SMALL) else { return };
+    let empty = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("no-weights");
+    std::fs::create_dir_all(&empty).unwrap();
+    let (short, handles) = stand_ins(&f, "short-weights", 1);
+    drop(handles);
+    for folder in [&empty, &short] {
+        for start in [2, 16] {
+            let files = (f.0.clone(), folder.clone());
+            let error = session(&files, options(start, 16, &[], 4)).err().expect("no 16-bit weights");
+            let error = format!("{error:#}");
+            assert!(error.contains("16-bit") && error.contains("safetensors"), "{error}");
+            assert_eq!(cuda::device_bytes().0, 0, "nothing was allocated");
+        }
+    }
+    // A run that ends below 16-bit does not need them.
+    assert_eq!(run(&(f.0.clone(), empty), options(2, 8, &[], 2)).error, None);
+    std::fs::remove_dir_all(short).unwrap();
 }
 
 #[test]

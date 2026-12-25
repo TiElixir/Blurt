@@ -28,8 +28,8 @@ the model is mixed.
 |---|---|---|
 | `start` | `model`, `start`, `final`, `kv` (`rebuild`, `keep`), `io` (`unbuffered`, `buffered`), `throttle_gbs` (number or null), `scripted`, `switch_at` (list of `[bits, tokens]`), `stop_at_end`, `ctx`, `max_new`, `process_ms_at_main`, `planned_bytes` (peak of weights and state on the whole path) | after the VRAM check, before loading |
 | `prompt` | `tokens` | the prompt is tokenised and generation begins |
-| `stage_ready` | `bits` (2, 4, 8, or 16 for a direct 16-bit load), `bytes`, `read_ms` | the loader has a stage on the GPU |
-| `unit_ready` | `unit`, `bytes`, `read_ms`, `free_ms` (time the loader spent freeing old buffers before this read) | the loader has one unit's 16-bit weights on the GPU |
+| `stage_ready` | `bits` (2, 4, 8, or 16 for a direct 16-bit load), `bytes`, `read_ms`, `file_bytes`, `io_ms` | the loader has a stage on the GPU |
+| `unit_ready` | `unit`, `bytes`, `read_ms`, `free_ms` (time the loader spent freeing old buffers before this read), `file_bytes`, `io_ms` | the loader has one unit's 16-bit weights on the GPU |
 | `switch` | `after_tokens`, `from_bits`, `bits`, `units16`, `waited_ms`, `after_end` | `bits` changed at this token boundary |
 | `swap` | the same | only `units16` changed at this boundary |
 | `rebuild` | `after_tokens`, `tokens` (length of the rebuilt cache), `bits`, `ms` | the KV cache was recomputed |
@@ -37,10 +37,15 @@ the model is mixed.
 | `final` | `bits` | the model, and in rebuild mode its cache, is at the final precision |
 | `generation_end` | `tokens`, `reason` (`eos`, `max_new`, `context`, `stopped`) | no more tokens |
 | `error` | `message` | the loader failed; generation goes on at the precision it has |
-| `end` | `tokens`, `bits`, `units16`, `peak_dedicated_bytes` (as Windows reports it, sampled), `peak_allocated_bytes` (our own device buffers, exact), `spill_bytes`, `valid` | the run is over |
+| `end` | `tokens`, `bits`, `units16`, `peak_dedicated_bytes` (as Windows reports it, sampled), `peak_allocated_bytes` (our own device buffers, exact), `spill_bytes`, `valid`, `file_bytes`, `io_ms` (sums over the parts handed over) | the run is over |
 
 `waited_ms` is time the generating thread spent waiting for the loader at that boundary. It is 0 in a run that switches
 when stages arrive, except before the first token and after the last. A run with `--switch-at` waits whenever a stage
 is not there yet (`scripted` is true in `start`).
+
+`bytes` is what a part takes on the GPU. `file_bytes` is what was read from files for it (sector rounding and
+gaps between tensors included), and `io_ms` the time from the first request to the last chunk of those reads,
+including a throttle and any wait for the GPU; `file_bytes / io_ms` is the measured read speed. A read that is
+cancelled is not counted.
 
 `after_tokens` 0 is the boundary before the first token. `from_bits` 0 means nothing was loaded yet.

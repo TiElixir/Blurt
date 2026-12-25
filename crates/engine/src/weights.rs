@@ -13,6 +13,7 @@ use std::ops::Range;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 const CHUNK: usize = 8 << 20;
 const QUEUE: usize = 4;
@@ -153,6 +154,9 @@ pub struct Loader {
     stream: Stream,
     free: Vec<(HostChunk, Event)>,
     io: Io,
+    /// Bytes taken from files and the time the readers took for them, since `take_io`.
+    file_bytes: u64,
+    read_time: Duration,
 }
 
 impl Loader {
@@ -166,7 +170,13 @@ impl Loader {
         let free = (0..QUEUE + SPARE)
             .map(|_| Ok((HostChunk(Pinned::new(CHUNK)?), Event::new()?)))
             .collect::<Result<_>>()?;
-        Ok(Self { stream: Stream::new()?, free, io })
+        Ok(Self { stream: Stream::new()?, free, io, file_bytes: 0, read_time: Duration::ZERO })
+    }
+
+    /// The bytes read from files since the last call, and how long reading them took: from the first
+    /// request of a pass to its last chunk, so it includes a throttle and any wait for the GPU.
+    pub fn take_io(&mut self) -> (u64, Duration) {
+        (std::mem::take(&mut self.file_bytes), std::mem::take(&mut self.read_time))
     }
 
     /// File stage `s` in new device buffers, for `Weights::attach`. A loader on its own thread can do
@@ -286,6 +296,9 @@ impl Loader {
         }
         self.stream.sync()?;
         self.free.extend(copying);
+        let stats = reader.stats();
+        self.file_bytes += stats.disk_bytes;
+        self.read_time += stats.elapsed;
         Ok(())
     }
 }
